@@ -359,10 +359,15 @@
 
 | 功能 | 路由 | 說明 |
 |------|------|------|
-| 商家登錄 | `/merchant/login` | 獨立登錄入口 |
-| 商家後台 | `/merchant/dashboard` | 儀表盤、商品管理、訂單管理 |
-| 商家入駐 | `/merchant/apply` | 申請流程 |
-| 商家商品 | `GET/POST /api/merchant/goods` | 商家商品 CRUD |
+| 商家登錄 | `/merchant/login` | 獨立登錄入口，`/api/merchant/login` |
+| 商家後台 | `/merchant/dashboard` | 儀表盤、統計、財務、證書、退款、評價、設置 |
+| 商品管理（A 套） | `/merchant/goods`、`/merchant/goods/new`、`/merchant/goods/[id]` | 列表/發布/編輯/上下架 |
+| 商品管理（B 套） | `/merchant/dashboard/goods`、`.../new`、`.../[id]` | 與 A 套功能等價，從儀表盤進入 |
+| 訂單管理 | `/merchant/orders`、`/merchant/dashboard/orders` | 訂單列表與詳情 |
+| 商家入駐 | `/merchant/apply` | 申請流程，管理後台審核 |
+| 商家商品 API | `GET/POST/PUT/DELETE /api/merchant/goods` | **契約：PUT 從 JSON body 讀 `id`；DELETE/GET 從 query 讀 `id`** |
+| 描述插圖上傳 | `onImageUpload={(file) => uploadImageFile(file, 'merchant/goods')}` | 富文本工具欄「插入圖片」直接上傳本機文件，存 `public/uploads/merchant/goods/` |
+| 描述字段 | 商家端富文本存 `detail` 列；前台詳情渲染 `detail || description` | 管理後台富文本存 `description` 列 |
 
 ---
 
@@ -583,6 +588,16 @@ sudo journalctl -u fubao-nextjs -n 50
 | 始終包含 | `Content-Type: application/json` |
 | Cookie 發送 | `credentials: 'include'` |
 
+### 14.1.1 前端登錄態規範（2026-10 統一）
+
+| 要點 | 說明 |
+|------|------|
+| 唯一判定源 | 前端所有頁面統一以 **AuthContext**（`src/lib/auth/context.tsx`）為登錄態來源，禁止各自讀 localStorage/cookie 推斷 |
+| 校驗方式 | 掛載時調 `/api/auth/me`（雙通道自動帶憑證），返回非 200 則清除殘留用戶 |
+| 跨組件同步 | 登錄/註冊頁寫入 token 後派發 `storage` 事件，Context 監聽並重新校驗（解決 SPA 註冊後 Context 滯後） |
+| 適用頁面 | 購物車、結帳、商品詳情（加購/立即購買）、移動端導航角標 |
+| 僅 Cookie 場景 | localStorage token 缺失但 httpOnly cookie 有效時，仍判定為已登錄 |
+
 ### 14.2 前端安全
 
 | 要點 | 說明 |
@@ -697,12 +712,63 @@ sudo journalctl -u fubao-nextjs -n 50
 | 修復 | 改為 `POST /api/admin/goods`，同時修復參數格式 |
 | 文件 | `src/app/admin/goods/new/page.tsx` |
 
+### 15.11 商家編輯商品報「商品ID不存在」
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | 商家編輯頁 PUT 把 `id` 放查詢串，API 卻從 JSON body 讀 `id`，返回 400 |
+| 修復 | PUT 請求把 `id: Number(id)` 放入 body，同時補傳 `detail` 字段 |
+| 文件 | `src/app/merchant/goods/[id]/page.tsx`、`src/app/merchant/goods/page.tsx` |
+
+### 15.12 商家下架商品不生效
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | `toggleStatus` 未檢查 API 響應直接樂觀翻轉 UI，實際 DB 未更新 |
+| 修復 | `id` 入 body + 響應失敗時 `alert` 提示，不再靜默假成功 |
+| 文件 | `src/app/merchant/goods/page.tsx` |
+
+### 15.13 註冊後結帳頁仍顯示「購物車為空」
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | SPA 註冊後 AuthContext 不刷新（`initAuth` 只跑一次），結帳頁誤判訪客 |
+| 修復 | Context 增加 `storage` 事件監聽器重新校驗；結帳頁 `isGuest` 改由 AuthContext 派生並以 `!authLoading` 門控首次加載 |
+| 文件 | `src/lib/auth/context.tsx`、`src/app/checkout/page.tsx` |
+
+### 15.14 已登錄仍提示需要登錄（信號漂移）
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | 僅 httpOnly cookie 登錄（localStorage token 缺失）時，頁面各自用不同信號判定，出現「頭像已登錄+頁面提示訪客」矛盾 |
+| 修復 | 全站統一以 AuthContext 為登錄態唯一來源（購物車/結帳/商品詳情/移動端導航）；`/api/auth/me` 非 200 清除殘留用戶 |
+| 文件 | `CartPage.tsx`、`checkout/page.tsx`、`GoodsDetailPage.tsx`、`MobileNav.tsx`、`context.tsx` |
+
+### 15.15 商品描述只顯示簡介
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | 前台詳情只渲染 `description` 列，商家富文本實際存 `detail` 列，內容不顯示 |
+| 修復 | 描述 Tab 渲染 `goods.detail || goods.description`，類型補 `detail: string \| null` |
+| 文件 | `src/components/shop/GoodsDetailPage.tsx` |
+
+### 15.16 商家描述插入本機圖片（功能新增）
+
+| 項目 | 說明 |
+|------|------|
+| 內容 | 商家發布/編輯商品的富文本描述支持直接上傳本機圖片插入正文 |
+| 實現 | `ImageUpload.tsx` 導出 `uploadImageFile(file, folder)`；`RichTextEditor` 的 `onImageUpload` 接線 4 個商家頁；上傳失敗彈窗提示 |
+| 存儲 | `public/uploads/merchant/goods/`，≤5MB，JPG/PNG/GIF/WebP/SVG |
+| 文件 | `ImageUpload.tsx`、`rich-text-editor.tsx`、4 個商家商品編輯頁（管理後台原本已支持） |
+
 ---
 
 ## 十六、待處理事項
 
 | 事項 | 說明 | 優先級 |
 |------|------|--------|
+| 商家訂單發貨接口 | `/merchant/orders` 發貨按鈕 PUT 到無 PUT 處理器的接口（405 靜默假成功）；dashboard 訂單頁調用的 `/api/merchant/orders/ship` 路由不存在 | 高 |
+| `/api/upload` 安全加固 | 該接口無登錄鑑權且 `folder` 參數自由拼接（潛在目錄穿越/任意人上傳），建議加鑑權 + folder 白名單 | 高 |
 | SOL 錢包地址配置 | 需在 settings 表中配置 `platform_sol_address` 用於收款 | 高 |
 | 舊商品圖片確認 | 數據庫中 `/images/products/xxx.jpg` 路徑的圖片文件確認存在 | 中 |
 | 上傳目錄權限 | 服務器 `public/uploads/` 目錄權限 `chown -R www:www` | 中 |
@@ -710,6 +776,7 @@ sudo journalctl -u fubao-nextjs -n 50
 | SOL 匯率動態獲取 | 當前匯率為硬編碼 HK$1,200，可改為動態獲取 | 低 |
 | 支付寶/微信支付 | 頁面顯示"即將開放"，需接入支付寶/微信支付 SDK | 低 |
 | PHP 後端同步 | ThinkPHP 後端需同步更新 API 變更 | 低 |
+| 生產測試數據清理 | 後台可清理：flowtest101@example.com、cartflow1793245904@example.com（流程測試C）及其購物車項、test@example.com 購物車項 | 低 |
 
 ---
 
@@ -776,5 +843,5 @@ ln -sf /www/wwwroot/fubao/public/uploads /www/wwwroot/fubao/.next/standalone/pub
 
 ---
 
-> **最後更新**: 2026-07-28  
+> **最後更新**: 2026-10-30  
 > **維護者**: 符寶網開發團隊

@@ -121,7 +121,8 @@
 |------|------|
 | 商家入駐 | 獨立入駐申請流程（`/merchant/apply`） |
 | 商家獨立後台 | 獨立登錄入口和儀表盤（`/merchant/dashboard`） |
-| 商家商品管理 | 商家可管理自己的商品（`/api/merchant/goods`） |
+| 商家商品管理 | 商家可管理自己的商品（`/api/merchant/goods`），雙套頁面（`/merchant/goods`、`/merchant/dashboard/goods`） |
+| 描述插圖直傳 | 商品發布/編輯的富文本描述支持直接選擇本機圖片上傳並插入正文（`/api/upload`） |
 | 商家審核 | 管理後台審核商家入駐申請 |
 | 認證體系 | 商家支持 `verified` 認證標記 |
 
@@ -154,6 +155,8 @@
 | 特色 | 說明 |
 |------|------|
 | JWT 雙通道認證 | `Authorization: Bearer` header + `auth_token` httpOnly cookie，雙保險 |
+| 登錄態統一判定 | 前端以 AuthContext 為唯一登錄態來源（`/api/auth/me` 校驗），storage 事件跨組件同步，避免「已登錄仍提示登錄」 |
+| 描述渲染統一 | 商品詳情優先渲染 `detail`（富文本），無則回落 `description`（純文本簡介） |
 | 防禦性編程 | API 響應 `.map()` 調用始終 `|| []` 防禦空值 |
 | 圖片 URL 統一處理 | `fixImageUrl()` 統一處理 `/api/file/`、純文件名、完整 URL 三種格式 |
 | Hydration 安全 | 動態內容僅客戶端渲染，避免 SSR/CSR 不一致 |
