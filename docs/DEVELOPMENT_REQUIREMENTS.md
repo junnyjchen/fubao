@@ -761,6 +761,16 @@ sudo journalctl -u fubao-nextjs -n 50
 | 存儲 | `public/uploads/merchant/goods/`，≤5MB，JPG/PNG/GIF/WebP/SVG |
 | 文件 | `ImageUpload.tsx`、`rich-text-editor.tsx`、4 個商家商品編輯頁（管理後台原本已支持） |
 
+### 15.17 商品多語言 AI 自動翻譯（功能新增）
+
+| 項目 | 說明 |
+|------|------|
+| 內容 | 後台「商品多語言管理」添加語言時，選定語言後自動調用 AI 翻譯原文並預填表單 |
+| 實現 | `/api/ai/translate` 擴展商品整體翻譯模式：`{type:'goods', id, target_locale}` 一次 LLM 調用翻譯 name/subtitle/description（JSON 輸出+容錯解析），返回 `{data:{...}}`；同時修復了原有「AI翻譯」按鈕參數契約不匹配的隱患（此前發送 `type/id/target_locale` 但 API 只認 `text/targetLocale`，按鈕實際不可用） |
+| 交互 | 選語言即自動翻譯預填 → 翻譯中禁用輸入並顯示進度 → 可「AI 重新翻譯」→ 檢查修改後保存；AI 未配置時提示並可手動填寫 |
+| 兼容 | 單文本模式 `{text, targetLocale}` 行為不變；`target_locale`/`targetLocale` 兩種參數名均接受 |
+| 文件 | `src/app/api/ai/translate/route.ts`、`src/app/admin/goods-i18n/page.tsx` |
+
 ---
 
 ## 十六、待處理事項
@@ -843,5 +853,5 @@ ln -sf /www/wwwroot/fubao/public/uploads /www/wwwroot/fubao/.next/standalone/pub
 
 ---
 
-> **最後更新**: 2026-10-30  
+> **最後更新**: 2026-11-08  
 > **維護者**: 符寶網開發團隊

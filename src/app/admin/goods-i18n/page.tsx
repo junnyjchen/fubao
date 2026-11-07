@@ -90,6 +90,7 @@ export default function GoodsI18nPage() {
   const [addSubtitle, setAddSubtitle] = useState('');
   const [addDescription, setAddDescription] = useState('');
   const [addSaving, setAddSaving] = useState(false);
+  const [addTranslating, setAddTranslating] = useState(false);
 
   useEffect(() => {
     loadGoods();
@@ -159,9 +160,9 @@ export default function GoodsI18nPage() {
     }
   };
 
-  const handleAITranslate = async (locale: string) => {
-    if (!selectedGoods) return;
-    setAiTranslating(prev => ({ ...prev, [locale]: true }));
+  // 调用 AI 将当前商品原文（name/subtitle/description）整体翻译为指定语言
+  const translateGoodsFields = async (locale: string): Promise<{ name: string; subtitle: string; description: string } | null> => {
+    if (!selectedGoods) return null;
     try {
       const res = await fetch('/api/ai/translate', {
         method: 'POST',
@@ -174,23 +175,64 @@ export default function GoodsI18nPage() {
       });
       const data = await res.json();
       if (data.success && data.data) {
-        setEditTranslations(prev => ({
-          ...prev,
-          [locale]: {
-            name: data.data.name || '',
-            subtitle: data.data.subtitle || '',
-            description: data.data.description || '',
-          },
-        }));
-        toast.success(`${LOCALE_LABELS[locale] || locale} AI翻譯完成，請檢查後保存`);
-      } else {
-        toast.error(data.error || 'AI翻譯失敗');
+        return {
+          name: data.data.name || '',
+          subtitle: data.data.subtitle || '',
+          description: data.data.description || '',
+        };
       }
-    } catch (error) {
-      toast.error('AI翻譯失敗，請稍後重試');
-    } finally {
-      setAiTranslating(prev => ({ ...prev, [locale]: false }));
+      toast.error(data.error || 'AI 翻譯失敗，請手動填寫');
+      return null;
+    } catch {
+      toast.error('AI 翻譯失敗，請稍後重試');
+      return null;
     }
+  };
+
+  const handleAITranslate = async (locale: string) => {
+    if (!selectedGoods) return;
+    setAiTranslating(prev => ({ ...prev, [locale]: true }));
+    const translated = await translateGoodsFields(locale);
+    if (translated) {
+      setEditTranslations(prev => ({
+        ...prev,
+        [locale]: translated,
+      }));
+      toast.success(`${LOCALE_LABELS[locale] || locale} AI 翻譯完成，請檢查後保存`);
+    }
+    setAiTranslating(prev => ({ ...prev, [locale]: false }));
+  };
+
+  // 添加语言：选好语言后自动调用 AI 翻译并预填
+  const handleAddLocaleChange = async (locale: string) => {
+    setAddLocale(locale);
+    setAddName('');
+    setAddSubtitle('');
+    setAddDescription('');
+    if (!selectedGoods) return;
+    setAddTranslating(true);
+    const translated = await translateGoodsFields(locale);
+    if (translated) {
+      setAddName(translated.name);
+      setAddSubtitle(translated.subtitle);
+      setAddDescription(translated.description);
+      toast.success(`${LOCALE_LABELS[locale] || locale} AI 翻譯完成，請檢查後保存`);
+    }
+    setAddTranslating(false);
+  };
+
+  // AI 重新翻译（弹窗内手动触发）
+  const handleAddRetranslate = async () => {
+    if (!addLocale || !selectedGoods) return;
+    setAddTranslating(true);
+    const translated = await translateGoodsFields(addLocale);
+    if (translated) {
+      setAddName(translated.name);
+      setAddSubtitle(translated.subtitle);
+      setAddDescription(translated.description);
+      toast.success(`${LOCALE_LABELS[addLocale] || addLocale} AI 翻譯完成，請檢查後保存`);
+    }
+    setAddTranslating(false);
   };
 
   const handleAddTranslation = async () => {
@@ -368,13 +410,14 @@ export default function GoodsI18nPage() {
                       <DialogContent>
                         <DialogHeader>
                           <DialogTitle>添加語言翻譯 - {selectedGoods.name}</DialogTitle>
+                          <p className="text-sm text-muted-foreground">選擇語言後將自動調用 AI 翻譯原文內容，請檢查修改後再保存</p>
                         </DialogHeader>
                         <div className="space-y-4">
                           <div>
                             <Label>語言</Label>
-                            <Select value={addLocale} onValueChange={setAddLocale}>
+                            <Select value={addLocale} onValueChange={handleAddLocaleChange}>
                               <SelectTrigger>
-                                <SelectValue placeholder="選擇語言" />
+                                <SelectValue placeholder="選擇語言後 AI 自動翻譯" />
                               </SelectTrigger>
                               <SelectContent>
                                 {availableLocales.map(locale => (
@@ -385,12 +428,19 @@ export default function GoodsI18nPage() {
                               </SelectContent>
                             </Select>
                           </div>
+                          {addTranslating && (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground rounded-md bg-muted/50 px-3 py-2">
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              AI 正在翻譯，請稍候...
+                            </div>
+                          )}
                           <div>
                             <Label>商品名稱</Label>
                             <Input
                               value={addName}
                               onChange={e => setAddName(e.target.value)}
-                              placeholder="輸入翻譯後的商品名稱"
+                              placeholder={addTranslating ? 'AI 翻譯中...' : '選擇語言後 AI 自動翻譯，也可手動輸入'}
+                              disabled={addTranslating}
                             />
                           </div>
                           <div>
@@ -398,7 +448,8 @@ export default function GoodsI18nPage() {
                             <Input
                               value={addSubtitle}
                               onChange={e => setAddSubtitle(e.target.value)}
-                              placeholder="輸入翻譯後的副標題（可選）"
+                              placeholder={addTranslating ? 'AI 翻譯中...' : '選擇語言後 AI 自動翻譯，也可手動輸入'}
+                              disabled={addTranslating}
                             />
                           </div>
                           <div>
@@ -406,13 +457,22 @@ export default function GoodsI18nPage() {
                             <Textarea
                               value={addDescription}
                               onChange={e => setAddDescription(e.target.value)}
-                              placeholder="輸入翻譯後的商品描述（可選）"
+                              placeholder={addTranslating ? 'AI 翻譯中...' : '選擇語言後 AI 自動翻譯，也可手動輸入'}
                               rows={4}
+                              disabled={addTranslating}
                             />
                           </div>
                           <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={() => setDialogOpen(false)}>取消</Button>
-                            <Button onClick={handleAddTranslation} disabled={addSaving}>
+                            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={addTranslating}>取消</Button>
+                            <Button
+                              variant="outline"
+                              onClick={handleAddRetranslate}
+                              disabled={!addLocale || addTranslating}
+                            >
+                              <Sparkles className="w-4 h-4 mr-1" />
+                              AI 重新翻譯
+                            </Button>
+                            <Button onClick={handleAddTranslation} disabled={addSaving || addTranslating}>
                               {addSaving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Save className="w-4 h-4 mr-1" />}
                               保存
                             </Button>
