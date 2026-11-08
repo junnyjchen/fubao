@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -103,6 +102,8 @@ export default function AdminOrdersPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [trackingNo, setTrackingNo] = useState('');
+  const [trackingCompany, setTrackingCompany] = useState('');
+  const [shipCodes, setShipCodes] = useState('');
   const [orderStats, setOrderStats] = useState({
     total: 0,
     pending: 0,
@@ -164,19 +165,26 @@ export default function AdminOrdersPage() {
       return;
     }
 
+    const codes = shipCodes
+      .split(/[\n,，;；\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/ship`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tracking_no: trackingNo }),
+        body: JSON.stringify({ tracking_no: trackingNo, company: trackingCompany, codes }),
       });
 
       const data = await res.json();
       if (data.message) {
-        alert('發貨成功');
+        alert(data.message);
         loadOrders();
         loadStats();
         setTrackingNo('');
+        setTrackingCompany('');
+        setShipCodes('');
         setSelectedOrder(null);
       } else {
         alert(data.error || '發貨失敗');
@@ -188,11 +196,14 @@ export default function AdminOrdersPage() {
   };
 
   const handleCancel = async (orderId: string) => {
-    if (!confirm('確定要取消此訂單嗎？')) return;
+    const reason = window.prompt('關閉訂單原因（選填）：', '');
+    if (reason === null) return;
 
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/cancel`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason || '管理後臺關閉' }),
       });
 
       const data = await res.json();
@@ -470,29 +481,40 @@ export default function AdminOrdersPage() {
                               </div>
 
                               {/* Actions */}
-                              {order.status === 'paid' && (
-                                <div className="flex gap-2 pt-4 border-t">
-                                  <Input
-                                    placeholder="輸入物流單號"
-                                    value={trackingNo}
-                                    onChange={(e) => setTrackingNo(e.target.value)}
+                              {(order.status === 'paid' || order.status === 'shipped') && (
+                                <div className="space-y-2 pt-4 border-t">
+                                  {order.status === 'shipped' && (
+                                    <p className="text-xs text-muted-foreground">訂單已發貨，重新提交可更新物流信息</p>
+                                  )}
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <Input
+                                      placeholder="物流公司（選填）"
+                                      value={trackingCompany}
+                                      onChange={(e) => setTrackingCompany(e.target.value)}
+                                    />
+                                    <Input
+                                      placeholder="物流單號"
+                                      value={trackingNo}
+                                      onChange={(e) => setTrackingNo(e.target.value)}
+                                    />
+                                  </div>
+                                  <Textarea
+                                    placeholder="一物一碼（可選，每行一個，發貨時自動綁定到此訂單）"
+                                    value={shipCodes}
+                                    onChange={(e) => setShipCodes(e.target.value)}
+                                    rows={3}
                                   />
-                                  <Button onClick={() => handleShip(order.id)}>確認發貨</Button>
+                                  <Button onClick={() => handleShip(order.id)} className="w-full">
+                                    <Truck className="w-4 h-4 mr-1" />
+                                    確認發貨
+                                  </Button>
                                 </div>
                               )}
                             </div>
                           </DialogContent>
                         </Dialog>
 
-                        {order.status === 'paid' && (
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/admin/orders/${order.id}/ship`}>
-                              <Truck className="w-4 h-4" />
-                            </Link>
-                          </Button>
-                        )}
-
-                        {order.status === 'pending' && (
+                        {(order.status === 'pending' || order.status === 'paid') && (
                           <Button variant="ghost" size="sm" onClick={() => handleCancel(order.id)}>
                             <XCircle className="w-4 h-4 text-red-500" />
                           </Button>

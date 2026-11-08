@@ -792,4 +792,40 @@ CREATE TABLE IF NOT EXISTS `browse_history` (
 -- 为旧数据迁移 target_id（幂等，新库为空时无影响）
 UPDATE `favorites` SET `target_id` = `goods_id`, `target_type` = 'goods' WHERE `target_id` = 0 AND `goods_id` > 0;
 
+-- 一物一碼表（防偽碼，發貨時綁定訂單）
+CREATE TABLE IF NOT EXISTS `goods_codes` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `goods_id` INT UNSIGNED NOT NULL,
+  `code` VARCHAR(64) NOT NULL UNIQUE,
+  `order_id` INT UNSIGNED NULL DEFAULT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'unused' COMMENT 'unused/bound/void',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `bound_at` DATETIME NULL,
+  INDEX `idx_goods_id` (`goods_id`),
+  INDEX `idx_code` (`code`),
+  INDEX `idx_order_id` (`order_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 售後申請表（退款/退貨退款/換貨）
+CREATE TABLE IF NOT EXISTS `refund_requests` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `order_id` INT UNSIGNED NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `type` VARCHAR(20) NOT NULL DEFAULT 'refund_only' COMMENT 'refund_only/return_refund/exchange',
+  `reason` VARCHAR(200) NOT NULL DEFAULT '',
+  `description` TEXT,
+  `images` TEXT,
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending/processing/approved/rejected/completed/cancelled',
+  `admin_reply` TEXT,
+  `tracking_number` VARCHAR(100) NOT NULL DEFAULT '',
+  `tracking_company` VARCHAR(100) NOT NULL DEFAULT '',
+  `processed_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_order_id` (`order_id`),
+  INDEX `idx_user_id` (`user_id`),
+  INDEX `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

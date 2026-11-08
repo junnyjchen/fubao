@@ -54,7 +54,7 @@ interface Refund {
   images: string[] | null;
   amount: string | null;
   status: string;
-  merchant_reply: string | null;
+  admin_reply: string | null;
   tracking_number: string | null;
   tracking_company: string | null;
   created_at: string;
@@ -273,14 +273,14 @@ export default function UserRefundsPage() {
                         )}
                       </div>
 
-                      {/* 商家回复 */}
-                      {refund.merchant_reply && (
+                      {/* 平台回复 */}
+                      {refund.admin_reply && (
                         <div className="mt-3 p-3 bg-muted rounded-lg">
                           <p className="text-sm font-medium text-primary mb-1">
-                            商家回復
+                            平台回復
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {refund.merchant_reply}
+                            {refund.admin_reply}
                           </p>
                         </div>
                       )}
@@ -455,11 +455,11 @@ export default function UserRefundsPage() {
                 </div>
               )}
 
-              {selectedRefund.merchant_reply && (
+              {selectedRefund.admin_reply && (
                 <div className="p-3 bg-muted rounded-lg">
-                  <p className="text-sm font-medium text-primary mb-1">商家回復</p>
+                  <p className="text-sm font-medium text-primary mb-1">平台回復</p>
                   <p className="text-sm text-muted-foreground">
-                    {selectedRefund.merchant_reply}
+                    {selectedRefund.admin_reply}
                   </p>
                 </div>
               )}

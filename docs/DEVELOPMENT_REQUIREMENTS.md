@@ -1,11 +1,9 @@
 # 符寶網 - 開發需求文檔
 
-> **版本**: v2.6.0  
-> **更新日期**: 2026-07-28  
+> **版本**: v2.7.0  
+> **更新日期**: 2026-10-30  
 > **項目定位**: 全球玄門文化科普交易平台  
 > **域名**: www.fubao.ltd  
-
----
 
 ## 目錄
 
@@ -771,13 +769,25 @@ sudo journalctl -u fubao-nextjs -n 50
 | 兼容 | 單文本模式 `{text, targetLocale}` 行為不變；`target_locale`/`targetLocale` 兩種參數名均接受 |
 | 文件 | `src/app/api/ai/translate/route.ts`、`src/app/admin/goods-i18n/page.tsx` |
 
+### 15.18 雙端訂單管理修復 + 售後管理 + 一物一碼（功能新增/修復）
+
+| 項目 | 說明 |
+|------|------|
+| 問題 | 管理後臺訂單列表永遠為空（API 返回 `{data,total}` 但頁面解析 `data.orders`）；發貨/關閉按鈕調用的 `/api/admin/orders/[id]/ship`、`/cancel` 路由不存在（404）；商家端訂單全部顯示「未知」且無發貨按鈕（頁面用數字狀態碼而庫存字符串狀態）；用戶售後頁調用的 `/api/user/refunds`、`/api/refunds/[id]` 均不存在（404） |
+| 修復-管理端 | `/api/admin/orders` GET 重寫：補齊嵌套 `user`、`items[].image`（←goods_image）、合併 `logistics` 表的 `tracking_no/tracking_company`、`shipping_name/phone/address`（解析 shipping_address JSON）；返回 `{success, orders, data, total, totalPages}`；新建 `[id]/ship`（發貨+綁碼+郵件通知）與 `[id]/cancel`（關閉+恢復庫存）路由 |
+| 修復-商家端 | `/api/merchant/orders` 新增 PUT（action: ship/cancel/complete，含商家商品歸屬校驗）；GET 批量合併物流信息；`/merchant/orders` 頁面重寫為字符串狀態 + 發貨彈窗（物流公司/單號/一物一碼） |
+| 售後管理 | 新建 `refund_requests` 表（type: refund_only/return_refund/exchange；status: pending/processing/approved/rejected/completed/cancelled）；`/api/user/refunds`（申請/列表）、`/api/refunds/[id]`（詳情/取消）、`/api/admin/refunds`（列表+統計/處理，completed 時訂單同步轉 refunded）；新建 `/admin/refunds` 管理頁（統計卡片+篩選+詳情處理彈窗：同意/拒絕/退款完成+回覆） |
+| 一物一碼 | 新建 `goods_codes` 表（code 格式 `FB{goodsId}-{10位}`，status: unused/bound/void）；發貨時可同時輸入防偽碼自動綁定訂單（admin/merchant 兩端）；`/api/admin/goods-codes`（批量生成≤1000/列表/手動綁定/作廢）；`/api/verify-code`（公開驗碼，不洩露訂單信息）；新建 `/admin/goods-codes`（生成+一鍵複製+篩選+綁定/作廢）與 `/verify` 公開驗碼頁 |
+| 共享庫 | 新建 `src/lib/order-fulfillment.ts`：`shipOrder`（發貨+物流 upsert+綁碼+郵件 best-effort）、`closeOrder`（恢復庫存/銷量回退）、`generateGoodsCodes`、懶建表 `ensureGoodsCodesTable/ensureRefundRequestsTable`（首次調用 CREATE TABLE IF NOT EXISTS，無需手動遷移）、`hasColumn`（SHOW COLUMNS 兼容生產庫差異） |
+| 導航 | `/admin` 側邊欄新增「售後管理」「一物一碼」入口 |
+| 文件 | `order-fulfillment.ts`、`api/admin/orders/route.ts`、`api/admin/orders/[id]/ship|cancel/route.ts`、`api/merchant/orders/route.ts`、`api/user/refunds/route.ts`、`api/refunds/[id]/route.ts`、`api/admin/refunds/route.ts`、`api/admin/goods-codes/route.ts`、`api/verify-code/route.ts`、`admin/orders|refunds|goods-codes/page.tsx`、`merchant/orders/page.tsx`、`user/refunds/page.tsx`、`admin/layout.tsx`、`sql/schema.sql` |
+
 ---
 
 ## 十六、待處理事項
 
 | 事項 | 說明 | 優先級 |
 |------|------|--------|
-| 商家訂單發貨接口 | `/merchant/orders` 發貨按鈕 PUT 到無 PUT 處理器的接口（405 靜默假成功）；dashboard 訂單頁調用的 `/api/merchant/orders/ship` 路由不存在 | 高 |
 | `/api/upload` 安全加固 | 該接口無登錄鑑權且 `folder` 參數自由拼接（潛在目錄穿越/任意人上傳），建議加鑑權 + folder 白名單 | 高 |
 | SOL 錢包地址配置 | 需在 settings 表中配置 `platform_sol_address` 用於收款 | 高 |
 | 舊商品圖片確認 | 數據庫中 `/images/products/xxx.jpg` 路徑的圖片文件確認存在 | 中 |

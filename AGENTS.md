@@ -66,6 +66,7 @@
 │       ├── api-response.ts   # 统一 API 响应格式
 │       ├── api-client.ts     # 前端请求封装
 │       ├── email/service.ts  # 邮件服务 (QQ邮箱SMTP)
+│       ├── order-fulfillment.ts # 订单履约共享库 (发货/关闭/一物一码)
 │       ├── auth/             # 认证相关
 │       ├── ai/               # AI 相关 (llm-client, store)
 │       └── hooks/            # 自定义 Hooks
@@ -234,6 +235,11 @@ if (isApiSuccess(data)) {
 | API `/api/addresses` | 收货地址API |
 | API `/api/upload` | 文件上传 |
 | API `/api/invoice` | 发票管理 |
+| `/user/refunds` | 用户售后申请页 |
+| API `/api/user/refunds` | 售后申请/列表 |
+| API `/api/refunds/[id]` | 售后详情/取消 |
+| `/verify` | 一物一码公开验码页 |
+| API `/api/verify-code` | 一物一码验证（公开） |
 
 ### 4. AI 智能助手
 | 路径 | 说明 |
@@ -260,6 +266,7 @@ if (isApiSuccess(data)) {
 |------|------|
 | `/merchant/login` | 商家登录 |
 | `/merchant/dashboard` | 商家后台 |
+| `/merchant/orders` | 商家订单管理（发货/关闭/完成/绑码） |
 | `/merchant/apply` | 商家入驻申请 |
 | API `/api/merchant/*` | 商家API |
 
@@ -284,7 +291,9 @@ if (isApiSuccess(data)) {
 | `/admin` | 仪表盘 |
 | `/admin/goods` | 商品管理 |
 | `/admin/goods-i18n` | 商品翻译管理 |
-| `/admin/orders` | 订单管理 |
+| `/admin/orders` | 订单管理（发货/关闭/绑码） |
+| `/admin/refunds` | 售后管理 |
+| `/admin/goods-codes` | 一物一码管理（生成/绑定/作废） |
 | `/admin/users` | 用户管理 |
 | `/admin/merchants` | 商家管理 |
 | `/admin/news` | 新闻管理 |
@@ -297,6 +306,10 @@ if (isApiSuccess(data)) {
 | `/admin/ai-knowledge` | 知识库管理 |
 | `/admin/ai-models` | AI 模型配置 |
 | API `/api/admin/stats` | 统计数据 |
+| API `/api/admin/orders/[id]/ship` | 订单发货（含一物一码绑定） |
+| API `/api/admin/orders/[id]/cancel` | 关闭订单（恢复库存） |
+| API `/api/admin/refunds` | 售后处理（同意/拒绝/完成） |
+| API `/api/admin/goods-codes` | 一物一码生成/绑定/作废 |
 | API `/api/admin/analytics` | 分析数据 |
 | API `/api/admin/announcement` | 公告管理 |
 | API `/api/admin/certificate` | 证书管理 |
@@ -486,4 +499,4 @@ COZE_PROJECT_ENV=PROD
 
 ---
 
-> 最后更新: 2026-06-26
+> 最后更新: 2026-10-30
