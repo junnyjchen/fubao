@@ -82,6 +82,16 @@ export function RichTextEditor({
     }
   }, [editor]);
 
+  /** 批量插入图片：单事务一次写入，避免逐张 focus 重置选区导致互相覆盖 */
+  const addImages = useCallback((urls: string[]) => {
+    if (!editor || urls.length === 0) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent(urls.map((src) => ({ type: 'image', attrs: { src } })))
+      .run();
+  }, [editor]);
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !onImageUpload) return;
@@ -265,7 +275,7 @@ export function RichTextEditor({
           open={showImagePicker}
           onClose={() => setShowImagePicker(false)}
           folder={imageLibraryFolder}
-          onSelect={(urls) => urls.forEach((u) => addImage(u))}
+          onSelect={(urls) => addImages(urls)}
         />
       )}
 
