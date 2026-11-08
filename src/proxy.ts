@@ -10,7 +10,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  
+
+  // 舊入口 /free 重定向到免費送活動頁（原頁面調用的 /api/free-goods 接口不存在）
+  if (pathname === '/free') {
+    return NextResponse.redirect(new URL('/free-gifts', request.url), 307);
+  }
+
   // 创建响应
   const response = pathname.startsWith('/admin') 
     ? handleAdminAccess(request, pathname)
