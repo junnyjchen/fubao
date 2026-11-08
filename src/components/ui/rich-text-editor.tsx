@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
@@ -10,6 +10,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import Placeholder from '@tiptap/extension-placeholder';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
+import { ImagePickerDialog } from '@/components/upload/ImagePickerDialog';
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough,
   List, ListOrdered, AlignLeft, AlignCenter, AlignRight,
@@ -25,6 +26,8 @@ interface RichTextEditorProps {
   readOnly?: boolean;
   height?: number;
   onImageUpload?: (file: File) => Promise<string>;
+  /** 图片库目录：提供后「插入图片」打开图片库选择器（可从已上传图片中多选，也可在弹窗内上传新图） */
+  imageLibraryFolder?: string;
 }
 
 export function RichTextEditor({
@@ -35,8 +38,10 @@ export function RichTextEditor({
   readOnly = false,
   height = 300,
   onImageUpload,
+  imageLibraryFolder,
 }: RichTextEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showImagePicker, setShowImagePicker] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -232,7 +237,9 @@ export function RichTextEditor({
           />
           <ToolbarButton
             onClick={() => {
-              if (onImageUpload) {
+              if (imageLibraryFolder) {
+                setShowImagePicker(true);
+              } else if (onImageUpload) {
                 fileInputRef.current?.click();
               } else {
                 const url = window.prompt('输入图片地址');
@@ -240,7 +247,7 @@ export function RichTextEditor({
               }
             }}
             icon={<ImageIcon className="h-4 w-4" />}
-            tooltip="插入图片"
+            tooltip={imageLibraryFolder ? '插入圖片（可從圖庫選擇）' : '插入图片'}
           />
         </div>
       )}
@@ -251,6 +258,16 @@ export function RichTextEditor({
         style={{ minHeight: height }}
         className="tiptap-editor-content"
       />
+
+      {/* 图片库选择器（imageLibraryFolder 提供时启用） */}
+      {imageLibraryFolder && (
+        <ImagePickerDialog
+          open={showImagePicker}
+          onClose={() => setShowImagePicker(false)}
+          folder={imageLibraryFolder}
+          onSelect={(urls) => urls.forEach((u) => addImage(u))}
+        />
+      )}
 
       {/* 隐藏的文件输入 */}
       <input
