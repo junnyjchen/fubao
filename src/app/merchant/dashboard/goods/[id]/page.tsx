@@ -40,6 +40,7 @@ import {
 import { toast } from 'sonner';
 import { ImageUpload } from '@/components/upload/ImageUpload';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { ApplyGoodsTemplateButton } from '@/components/goods/ApplyGoodsTemplateButton';
 
 interface GoodsForm {
   name: string;
@@ -348,7 +349,13 @@ export default function MerchantGoodsEditPage({ params }: { params: Promise<{ id
                     <CardTitle>商品詳情</CardTitle>
                     <CardDescription>豐富的商品詳細描述</CardDescription>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="space-y-3">
+                    <div className="flex justify-end">
+                      <ApplyGoodsTemplateButton
+                        currentValue={form.content}
+                        onApply={(value) => setForm(f => ({ ...f, content: value }))}
+                      />
+                    </div>
                     <RichTextEditor
                       value={form.content}
                       onChange={(value) => setForm(f => ({ ...f, content: value }))}

@@ -782,6 +782,16 @@ sudo journalctl -u fubao-nextjs -n 50
 | 導航 | `/admin` 側邊欄新增「售後管理」「一物一碼」入口 |
 | 文件 | `order-fulfillment.ts`、`api/admin/orders/route.ts`、`api/admin/orders/[id]/ship|cancel/route.ts`、`api/merchant/orders/route.ts`、`api/user/refunds/route.ts`、`api/refunds/[id]/route.ts`、`api/admin/refunds/route.ts`、`api/admin/goods-codes/route.ts`、`api/verify-code/route.ts`、`admin/orders|refunds|goods-codes/page.tsx`、`merchant/orders/page.tsx`、`user/refunds/page.tsx`、`admin/layout.tsx`、`sql/schema.sql` |
 
+### 15.19 符寶網官方商品描述模板（功能新增）
+
+| 項目 | 說明 |
+|------|------|
+| 背景 | 各道長、宮觀、寺廟商家發佈法寶時，需要統一的描述模板突出平台核心價值：道長手繪、科儀開光、真實可查、一脈傳承 |
+| 模板結構 | 五段式敘事：緣起（宮觀/道長來歷）→ 手繪（非印刷、孤品）→ 科儀開光（儀節/吉日/影像可查）→ 傳承（法脈/師承）→ 符寶網真品三重保障（一物一碼驗真/道長親押/如儀退換）+ 供奉提示 + 平台尾註 |
+| 佔位符 | `{{法寶名稱}}`、`{{宮觀名稱}}`、`{{道長法名}}`、`{{科儀名稱}}`、`{{開光吉日}}` 等 21 個字段（`GOODS_TEMPLATE_PLACEHOLDERS` 導出清單），商家替換後發佈 |
+| 接入 | 共享按鈕組件 `ApplyGoodsTemplateButton`（已有內容時 confirm 覆蓋確認，套用後 alert 提示替換佔位符），接入商家 4 個商品頁（`merchant/goods/new| [id]`、`merchant/dashboard/goods/new|[id]`）與管理端 2 個商品頁（`admin/goods/new|[id]`）的描述編輯區 |
+| 文件 | `src/lib/goods-template.ts`（模板常量）、`src/components/goods/ApplyGoodsTemplateButton.tsx`（按鈕組件） |
+
 ---
 
 ## 十六、待處理事項
@@ -863,5 +873,5 @@ ln -sf /www/wwwroot/fubao/public/uploads /www/wwwroot/fubao/.next/standalone/pub
 
 ---
 
-> **最後更新**: 2026-11-08  
+> **最後更新**: 2026-12-10  
 > **維護者**: 符寶網開發團隊

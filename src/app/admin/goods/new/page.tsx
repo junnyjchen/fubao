@@ -28,6 +28,7 @@ import {
 import { toast } from 'sonner';
 import { ImageUpload } from '@/components/upload/ImageUpload';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { ApplyGoodsTemplateButton } from '@/components/goods/ApplyGoodsTemplateButton';
 
 interface Category {
   id: number;
@@ -334,7 +335,13 @@ export default function GoodsNewPage() {
         {/* 商品描述 - 富文本编辑器 */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">商品描述</CardTitle>
+            <div className="flex items-center justify-between gap-3">
+              <CardTitle className="text-base">商品描述</CardTitle>
+              <ApplyGoodsTemplateButton
+                currentValue={form.description}
+                onApply={html => setForm(prev => ({ ...prev, description: html }))}
+              />
+            </div>
           </CardHeader>
           <CardContent>
             <RichTextEditor

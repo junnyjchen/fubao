@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageUpload } from '@/components/upload/ImageUpload';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import { ApplyGoodsTemplateButton } from '@/components/goods/ApplyGoodsTemplateButton';
 
 export default function MerchantNewGoodsPage() {
   const router = useRouter();
@@ -174,7 +175,13 @@ export default function MerchantNewGoodsPage() {
 
           {/* 商品描述 - 富文本编辑器 */}
           <div className="bg-card rounded-xl border border-border p-6 space-y-4">
-            <h2 className="font-semibold text-foreground text-base">商品描述</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold text-foreground text-base">商品描述</h2>
+              <ApplyGoodsTemplateButton
+                currentValue={form.description}
+                onApply={(html) => updateForm('description', html)}
+              />
+            </div>
             <RichTextEditor
               value={form.description}
               onChange={(html) => updateForm('description', html)}
