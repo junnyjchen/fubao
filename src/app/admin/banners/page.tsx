@@ -48,7 +48,7 @@ interface Banner {
   image: string;
   link: string | null;
   position: string;
-  sort: number;
+  sort_order: number;
   status: boolean;
   start_date: string | null;
   end_date: string | null;
@@ -67,7 +67,7 @@ export default function AdminBannersPage() {
     image: '',
     link: '',
     position: 'home',
-    sort: 0,
+    sort_order: 0,
     status: true,
     start_date: '',
     end_date: '',
@@ -99,7 +99,7 @@ export default function AdminBannersPage() {
       image: '',
       link: '',
       position: 'home',
-      sort: 0,
+      sort_order: 0,
       status: true,
       start_date: '',
       end_date: '',
@@ -114,7 +114,7 @@ export default function AdminBannersPage() {
       image: banner.image,
       link: banner.link || '',
       position: banner.position,
-      sort: banner.sort,
+      sort_order: banner.sort_order,
       status: banner.status,
       start_date: banner.start_date?.split('T')[0] || '',
       end_date: banner.end_date?.split('T')[0] || '',

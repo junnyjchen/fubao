@@ -22,6 +22,7 @@ export const translations = {
       aiAssistant: 'AI助手',
       quickOrder: '快速下單',
       orderQuery: '訂單查詢',
+      freeGift: '免費領取',
     },
     // 首页
     home: {
@@ -1507,6 +1508,7 @@ export const translations = {
       aiAssistant: 'مساعد AI',
       quickOrder: 'طلب سريع',
       orderQuery: 'استعلام الطلب',
+      freeGift: 'هدية مجانية',
     },
     home: {
       banner: {
@@ -2823,6 +2825,7 @@ export const translations = {
       aiAssistant: 'AI Assistant',
       quickOrder: 'Quick Order',
       orderQuery: 'Order Query',
+      freeGift: 'Free Gift',
     },
     home: {
       banner: {

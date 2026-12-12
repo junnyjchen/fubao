@@ -10,23 +10,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: '缺少ID' }, { status: 400 });
     }
 
-    const banners = await query('SELECT * FROM banners ORDER BY sort ASC, id DESC') as any[];
-    const currentIndex = banners.findIndex((b: any) => b.id === Number(id));
+    const banners = await query(
+      'SELECT id, sort_order FROM banners ORDER BY sort_order ASC, id DESC'
+    ) as { id: number; sort_order: number }[];
+
+    const currentIndex = banners.findIndex((b) => b.id === Number(id));
 
     if (currentIndex === -1) {
       return NextResponse.json({ success: false, error: '未找到' }, { status: 404 });
     }
 
+    const swap = async (a: { id: number; sort_order: number }, b: { id: number; sort_order: number }) => {
+      await update('banners', { sort_order: b.sort_order || 0 }, { id: a.id });
+      await update('banners', { sort_order: a.sort_order || 0 }, { id: b.id });
+    };
+
     if (direction === 'up' && currentIndex > 0) {
-      const current = banners[currentIndex];
-      const target = banners[currentIndex - 1];
-      await update('banners', { sort: target.sort || 0 }, { id: current.id });
-      await update('banners', { sort: current.sort || 0 }, { id: target.id });
+      await swap(banners[currentIndex], banners[currentIndex - 1]);
     } else if (direction === 'down' && currentIndex < banners.length - 1) {
-      const current = banners[currentIndex];
-      const target = banners[currentIndex + 1];
-      await update('banners', { sort: target.sort || 0 }, { id: current.id });
-      await update('banners', { sort: current.sort || 0 }, { id: target.id });
+      await swap(banners[currentIndex], banners[currentIndex + 1]);
     }
 
     return NextResponse.json({ success: true });

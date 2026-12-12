@@ -806,6 +806,17 @@ sudo journalctl -u fubao-nextjs -n 50
 
 > 本輪冒煙驗證：34 篇知識庫實測導入成功（imported:34）；全部頁面探活正常；負向校驗（400 缺參/403 無權限/404 訂單不存在/405 方法）全部符合預期。
 
+### 15.21 輪播圖管理修復 + 導航免費領取多語言（兩項修復）
+
+| 項目 | 說明 |
+|------|------|
+| 根因 | banners 表實際列為 `sort_order`（schema.sql DDL），管理端 `/api/admin/banners`（GET/POST/PUT/sort）全鏈路誤用 `sort` 壞列：GET 吞錯返回空列表（「不能編輯管理」的直接原因）、POST/PUT 寫壞列必 500；另 schema 無 `start_date/end_date` 列而頁面提交這兩個字段 |
+| API 修復 | `/api/admin/banners` 全量對齊 `sort_order`；新增 `ensureBannerDateColumns` 懒建列（SHOW COLUMNS 檢測缺列時 ALTER TABLE 補 `start_date/end_date`，舊庫自動升級）；POST 校驗圖片必填；PUT 空更新體 400。`/api/admin/banners/sort` 同步修壞列 |
+| 頁面對齊 | `admin/banners/page.tsx` 的 Banner interface、formData、handleEdit 中 `sort` → `sort_order` |
+| schema | banners DDL 補 `start_date`/`end_date` 列（DATETIME NULL） |
+| 導航多語言 | Header.tsx 第 58 行硬編碼 `免費領取` 未走 i18n（切英文仍顯繁體）；translations.tsx 三語言 nav 段補 `freeGift`：zh-TW 免費領取 / en Free Gift / ar هدية مجانية，Header 改用 `t.nav.freeGift` |
+| 驗證 | lint + ts-check 通過；`/api/admin/banners` 與 `/api/banners` GET 200；負向校驗（POST 400 請上傳輪播圖片 / PUT 400 缺少ID / sort 404 未找到）符合預期；懒建列 ALTER 語句實渗觸發（沙箱無 MySQL 報 ECONNREFUSED 屬環境預期，生產首次訪問自動補列） |
+
 ---
 
 ## 十六、待處理事項

@@ -303,7 +303,7 @@ if (isApiSuccess(data)) {
 | `/admin/merchants` | 商家管理 |
 | `/admin/news` | 新闻管理 |
 | `/admin/categories` | 分类管理 |
-| `/admin/banners` | 轮播图管理 |
+| `/admin/banners` | 轮播图管理（新增/编辑/删除/排序/上下架/起止时间，列名 sort_order） |
 | `/admin/settings` | 系统设置（含邮件测试） |
 | `/admin/database` | 数据库管理 |
 | `/admin/ai-training` | AI 训练 |
