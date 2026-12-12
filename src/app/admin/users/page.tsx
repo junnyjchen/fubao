@@ -1,6 +1,6 @@
 /**
  * @fileoverview 用户管理页面
- * @description 后台用户列表和管理
+ * @description 后台用户列表、资料查看/编辑、状态管理
  * @module app/admin/users/page
  */
 
@@ -8,7 +8,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   ArrowLeft,
   Users,
   Search,
@@ -36,22 +44,54 @@ import {
   Mail,
   Phone,
   Calendar,
-  Shield,
   UserX,
   UserCheck,
+  Eye,
+  Pencil,
+  Coins,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface User {
   id: number;
-  username: string;
-  nickname: string | null;
-  email: string | null;
-  phone: string | null;
-  avatar: string | null;
-  status: boolean;
+  email: string;
+  phone: string;
+  nickname: string;
+  role: string;
+  points: number;
+  status: number | boolean;
+  language: string;
   created_at: string;
-  last_login: string | null;
+}
+
+interface UserDetail {
+  id: number;
+  name: string;
+  nickname: string;
+  email: string;
+  phone: string;
+  avatar: string;
+  language: string;
+  role: string;
+  points: number;
+  invite_code: string;
+  status: number;
+  created_at: string;
+  updated_at: string;
+  stats: {
+    orderTotal: number;
+    paidTotal: number;
+    refundedTotal: number;
+    totalSpend: number;
+    addressCount: number;
+  };
+  recentOrders: {
+    id: number;
+    order_no: string;
+    pay_amount: string | number;
+    status: string;
+    created_at: string;
+  }[];
 }
 
 export default function UsersManagePage() {
@@ -62,6 +102,13 @@ export default function UsersManagePage() {
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const limit = 20;
+
+  // 詳情/編輯彈窗
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detail, setDetail] = useState<UserDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState({ nickname: '', name: '', phone: '', email: '', points: 0 });
 
   useEffect(() => {
     loadUsers();
@@ -104,7 +151,7 @@ export default function UsersManagePage() {
 
       const data = await res.json();
       if (data.message) {
-        setUsers(users.map(u => 
+        setUsers(users.map(u =>
           u.id === id ? { ...u, status: !currentStatus } : u
         ));
         toast.success(currentStatus ? '已禁用該用戶' : '已啟用該用戶');
@@ -115,7 +162,70 @@ export default function UsersManagePage() {
     }
   };
 
+  const openDetail = async (id: number) => {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetail(null);
+    try {
+      const res = await fetch(`/api/admin/users/${id}`);
+      const data = await res.json();
+      if (data.success && data.user) {
+        setDetail(data.user);
+        setEditForm({
+          nickname: data.user.nickname || '',
+          name: data.user.name || '',
+          phone: data.user.phone || '',
+          email: data.user.email || '',
+          points: Number(data.user.points || 0),
+        });
+      } else {
+        toast.error(data.error || '獲取用戶資料失敗');
+        setDetailOpen(false);
+      }
+    } catch (error) {
+      toast.error('獲取用戶資料失敗');
+      setDetailOpen(false);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!detail) return;
+    if (!/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editForm.email.trim())) {
+      toast.error('郵箱格式不正確');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${detail.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nickname: editForm.nickname,
+          name: editForm.name,
+          phone: editForm.phone,
+          email: editForm.email,
+          points: Number(editForm.points) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('用戶資料已更新');
+        setDetailOpen(false);
+        loadUsers();
+      } else {
+        toast.error(data.error || '更新失敗');
+      }
+    } catch (error) {
+      toast.error('更新失敗');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const totalPages = Math.ceil(total / limit);
+  const isStatusOn = (u: User) => Boolean(u.status);
 
   return (
     <div className="min-h-screen bg-muted/20">
@@ -144,7 +254,7 @@ export default function UsersManagePage() {
             <div className="flex flex-col md:flex-row gap-4">
               <div className="flex-1 flex gap-2">
                 <Input
-                  placeholder="搜索用戶名、郵箱或暱稱..."
+                  placeholder="搜索郵箱、暱稱或手機號..."
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && loadUsers()}
@@ -153,7 +263,7 @@ export default function UsersManagePage() {
                   <Search className="w-4 h-4" />
                 </Button>
               </div>
-              
+
               <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(1); }}>
                 <SelectTrigger className="w-[150px]">
                   <SelectValue placeholder="狀態篩選" />
@@ -166,7 +276,7 @@ export default function UsersManagePage() {
               </Select>
             </div>
           </CardHeader>
-          
+
           <CardContent className="p-0">
             {loading ? (
               <div className="text-center py-12 text-muted-foreground">
@@ -184,10 +294,10 @@ export default function UsersManagePage() {
                     <TableHead className="w-[60px]">ID</TableHead>
                     <TableHead>用戶信息</TableHead>
                     <TableHead>聯繫方式</TableHead>
+                    <TableHead className="w-[100px] text-center">積分</TableHead>
                     <TableHead className="w-[120px]">註冊時間</TableHead>
-                    <TableHead className="w-[120px]">最後登錄</TableHead>
                     <TableHead className="w-[80px] text-center">狀態</TableHead>
-                    <TableHead className="w-[100px]">操作</TableHead>
+                    <TableHead className="w-[200px]">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -196,18 +306,16 @@ export default function UsersManagePage() {
                       <TableCell className="font-mono text-sm">{user.id}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center text-muted-foreground overflow-hidden">
-                            {user.avatar ? (
-                              <img src={user.avatar} alt={user.username} className="w-full h-full object-cover" />
-                            ) : (
-                              <span className="text-sm font-medium">
-                                {(user.nickname || user.username || 'U').charAt(0).toUpperCase()}
-                              </span>
-                            )}
+                          <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center text-muted-foreground">
+                            <span className="text-sm font-medium">
+                              {(user.nickname || user.email || 'U').charAt(0).toUpperCase()}
+                            </span>
                           </div>
                           <div>
-                            <p className="font-medium">{user.nickname || user.username}</p>
-                            <p className="text-xs text-muted-foreground">@{user.username}</p>
+                            <p className="font-medium">{user.nickname || user.email?.split('@')[0]}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {user.role === 'user' ? '普通用戶' : user.role}
+                            </p>
                           </div>
                         </div>
                       </TableCell>
@@ -230,41 +338,62 @@ export default function UsersManagePage() {
                           )}
                         </div>
                       </TableCell>
+                      <TableCell className="text-center">
+                        <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                          <Coins className="w-3 h-3" />
+                          {user.points ?? 0}
+                        </span>
+                      </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1 text-sm text-muted-foreground">
                           <Calendar className="w-3 h-3" />
                           {new Date(user.created_at).toLocaleDateString('zh-TW')}
                         </div>
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {user.last_login 
-                          ? new Date(user.last_login).toLocaleDateString('zh-TW')
-                          : '-'}
-                      </TableCell>
                       <TableCell className="text-center">
-                        <Badge variant={user.status ? 'default' : 'destructive'}>
-                          {user.status ? '正常' : '已禁用'}
+                        <Badge variant={isStatusOn(user) ? 'default' : 'destructive'}>
+                          {isStatusOn(user) ? '正常' : '已禁用'}
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleToggleStatus(user.id, user.status)}
-                          className={user.status ? 'text-destructive' : 'text-green-600'}
-                        >
-                          {user.status ? (
-                            <>
-                              <UserX className="w-4 h-4 mr-1" />
-                              禁用
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="w-4 h-4 mr-1" />
-                              啟用
-                            </>
-                          )}
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openDetail(user.id)}
+                            className="text-primary"
+                          >
+                            <Eye className="w-4 h-4 mr-1" />
+                            查看
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openDetail(user.id)}
+                            className="text-blue-600"
+                          >
+                            <Pencil className="w-4 h-4 mr-1" />
+                            編輯
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleToggleStatus(user.id, isStatusOn(user))}
+                            className={isStatusOn(user) ? 'text-destructive' : 'text-green-600'}
+                          >
+                            {isStatusOn(user) ? (
+                              <>
+                                <UserX className="w-4 h-4 mr-1" />
+                                禁用
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="w-4 h-4 mr-1" />
+                                啟用
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -301,6 +430,149 @@ export default function UsersManagePage() {
           </CardContent>
         </Card>
       </main>
+
+      {/* 查看詳情 / 編輯資料彈窗 */}
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>用戶資料</DialogTitle>
+            <DialogDescription>
+              查看與編輯用戶基本信息，編輯後點擊「保存」生效。
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailLoading ? (
+            <div className="text-center py-10 text-muted-foreground">載入中...</div>
+          ) : detail ? (
+            <div className="space-y-5">
+              {/* 概覽統計 */}
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold">{detail.stats.orderTotal}</p>
+                  <p className="text-xs text-muted-foreground">訂單總數</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold">{detail.stats.paidTotal}</p>
+                  <p className="text-xs text-muted-foreground">有效訂單</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold">{detail.stats.refundedTotal}</p>
+                  <p className="text-xs text-muted-foreground">退款訂單</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold">¥{Number(detail.stats.totalSpend).toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">累計消費</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-lg font-bold">{detail.stats.addressCount}</p>
+                  <p className="text-xs text-muted-foreground">收貨地址</p>
+                </div>
+              </div>
+
+              {/* 只讀信息 */}
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-muted-foreground">用戶 ID</p>
+                  <p className="font-mono">#{detail.id}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">邀請碼</p>
+                  <p className="font-mono">{detail.invite_code || '-'}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">角色</p>
+                  <p>{detail.role === 'user' ? '普通用戶' : detail.role}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">註冊時間</p>
+                  <p>{new Date(detail.created_at).toLocaleString('zh-TW')}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">語言偏好</p>
+                  <p>{detail.language || 'zh-TW'}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">狀態</p>
+                  <Badge variant={detail.status ? 'default' : 'destructive'}>
+                    {detail.status ? '正常' : '已禁用'}
+                  </Badge>
+                </div>
+              </div>
+
+              {/* 可編輯信息 */}
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-semibold mb-3">編輯資料</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">暱稱</label>
+                    <Input
+                      value={editForm.nickname}
+                      onChange={(e) => setEditForm({ ...editForm, nickname: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">姓名</label>
+                    <Input
+                      value={editForm.name}
+                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">郵箱</label>
+                    <Input
+                      type="email"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">手機號</label>
+                    <Input
+                      value={editForm.phone}
+                      onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">積分</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={editForm.points}
+                      onChange={(e) => setEditForm({ ...editForm, points: Number(e.target.value) })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 最近訂單 */}
+              {detail.recentOrders?.length > 0 && (
+                <div className="border-t pt-4">
+                  <h4 className="text-sm font-semibold mb-3">最近訂單</h4>
+                  <div className="space-y-2">
+                    {detail.recentOrders.map((o) => (
+                      <div key={o.id} className="flex items-center justify-between text-sm bg-muted/40 rounded-lg px-3 py-2">
+                        <span className="font-mono">{o.order_no}</span>
+                        <span className="text-muted-foreground">¥{Number(o.pay_amount).toFixed(2)}</span>
+                        <Badge variant="outline">{o.status}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(o.created_at).toLocaleDateString('zh-TW')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDetailOpen(false)}>取消</Button>
+            <Button onClick={handleSave} disabled={saving || !detail}>
+              {saving ? '保存中...' : '保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, insert, update, count } from '@/lib/db';
+import { getDistributionSettings } from '@/lib/distribution';
 import jwt from 'jsonwebtoken';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fubao-jwt-secret-key-2026';
@@ -51,7 +52,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (action === 'commissions') {
-      const commissions = await query("SELECT * FROM commission_records WHERE distributor_id = ? ORDER BY created_at DESC LIMIT 50", [distributor.id]);
+      // commission_records.distributor_id 統一存用戶 ID
+      const commissions = await query("SELECT c.*, o.order_no FROM commission_records c LEFT JOIN orders o ON o.id = c.order_id WHERE c.distributor_id = ? ORDER BY c.created_at DESC LIMIT 50", [Number(user.userId)]);
       return NextResponse.json({ success: true, data: commissions });
     }
 
@@ -62,12 +64,12 @@ export async function GET(request: NextRequest) {
 
     if (action === 'products') {
       const products = await query("SELECT * FROM goods WHERE status = 1 ORDER BY sales DESC LIMIT 20");
-      // 附加分销佣金信息
-      const config = await query('SELECT * FROM distribution_config ORDER BY level');
-      const level1Rate = config.length > 0 ? (config[0] as any).rate : 10;
-      const productsWithCommission = products.map((p: any) => ({
+      // 附加分销佣金信息（標準二級設置）
+      const settings = await getDistributionSettings();
+      const level1Rate = Number(settings.level1_rate || 10);
+      const productsWithCommission = products.map((p: Record<string, unknown>) => ({
         ...p,
-        commission: Math.round(p.price * level1Rate) / 100,
+        commission: Math.round(Number(p.price) * level1Rate) / 100,
         commission_rate: level1Rate,
       }));
       return NextResponse.json({ success: true, data: productsWithCommission });
@@ -85,13 +87,13 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // overview - 总览
-    const config = await query('SELECT * FROM distribution_config ORDER BY level');
+    // overview - 总览（標準二級設置）
+    const settings = await getDistributionSettings();
     return NextResponse.json({
       success: true,
       data: {
         distributor,
-        config,
+        settings,
         stats: {
           total_commission: distributor.total_commission || 0,
           available_commission: distributor.available_commission || 0,
@@ -130,17 +132,19 @@ export async function POST(request: NextRequest) {
 
     if (action === 'withdraw') {
       const { amount, bank_name, bank_account, bank_holder } = data;
-      if (!amount || amount < 100) {
-        return NextResponse.json({ error: '最低提現金額為100元' }, { status: 400 });
+      const settings = await getDistributionSettings();
+      const minAmount = Number(settings.withdraw_min || 100);
+      if (!amount || Number(amount) < minAmount) {
+        return NextResponse.json({ error: `最低提現金額為 ${minAmount} 元` }, { status: 400 });
       }
-      if (amount > (distributor as any).available_commission) {
+      if (Number(amount) > Number((distributor as Record<string, unknown>).available_commission || 0)) {
         return NextResponse.json({ error: '提現金額超過可用餘額' }, { status: 400 });
       }
 
       // 创建提现记录
       await insert('withdrawal_records', {
-        distributor_id: (distributor as any).id,
-        amount,
+        distributor_id: (distributor as Record<string, unknown>).id,
+        amount: Number(amount),
         bank_name: bank_name || '',
         bank_account: bank_account || '',
         bank_holder: bank_holder || '',
@@ -149,9 +153,9 @@ export async function POST(request: NextRequest) {
       });
 
       // 冻结佣金
-      await update('user_distribution', (distributor as any).id, {
-        available_commission: Math.round(((distributor as any).available_commission - amount) * 100) / 100,
-        frozen_commission: Math.round(((distributor as any).frozen_commission + amount) * 100) / 100,
+      await update('user_distribution', Number((distributor as Record<string, unknown>).id), {
+        available_commission: Math.round((Number((distributor as Record<string, unknown>).available_commission || 0) - Number(amount)) * 100) / 100,
+        frozen_commission: Math.round((Number((distributor as Record<string, unknown>).frozen_commission || 0) + Number(amount)) * 100) / 100,
       });
 
       return NextResponse.json({ success: true, message: '提現申請已提交' });

@@ -38,13 +38,16 @@ import {
   Clock,
   Package,
   DollarSign,
-  TrendingUp,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Plus,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { CreateOrderDialog, EditOrderDialog, EditableOrder } from '@/components/admin/OrderCreateEditDialogs';
 
 interface Order {
   id: string;
@@ -104,6 +107,9 @@ export default function AdminOrdersPage() {
   const [trackingNo, setTrackingNo] = useState('');
   const [trackingCompany, setTrackingCompany] = useState('');
   const [shipCodes, setShipCodes] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editOrder, setEditOrder] = useState<EditableOrder | null>(null);
   const [orderStats, setOrderStats] = useState({
     total: 0,
     pending: 0,
@@ -220,6 +226,23 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleDelete = async (orderId: string) => {
+    if (!window.confirm('確定刪除此訂單？刪除後不可恢復（已支付訂單須先關閉/退款）。')) return;
+    try {
+      const res = await fetch(`/api/admin/orders?id=${orderId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        alert('訂單已刪除');
+        loadOrders();
+        loadStats();
+      } else {
+        alert(data.error || '刪除失敗');
+      }
+    } catch {
+      alert('刪除失敗');
+    }
+  };
+
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString('zh-TW');
   };
@@ -237,10 +260,16 @@ export default function AdminOrdersPage() {
             <h1 className="text-2xl font-bold">訂單管理</h1>
             <p className="text-muted-foreground">管理所有訂單信息</p>
           </div>
-          <Button onClick={() => { loadOrders(); loadStats(); }} variant="outline">
-            <RefreshCw className="w-4 h-4 mr-2" />
-            刷新
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              新建訂單
+            </Button>
+            <Button onClick={() => { loadOrders(); loadStats(); }} variant="outline">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              刷新
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -519,6 +548,22 @@ export default function AdminOrdersPage() {
                             <XCircle className="w-4 h-4 text-red-500" />
                           </Button>
                         )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => { setEditOrder(order as unknown as EditableOrder); setEditOpen(true); }}
+                          title="編輯訂單"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(order.id)}
+                          title="刪除訂單"
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -552,6 +597,10 @@ export default function AdminOrdersPage() {
             </div>
           )}
         </Card>
+
+        {/* 新建 / 編輯訂單彈窗 */}
+        <CreateOrderDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => { loadOrders(); loadStats(); }} />
+        <EditOrderDialog open={editOpen} order={editOrder} onOpenChange={setEditOpen} onSaved={() => { loadOrders(); loadStats(); }} />
       </div>
     </AdminLayout>
   );

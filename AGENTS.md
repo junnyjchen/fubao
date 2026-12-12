@@ -253,6 +253,7 @@ if (isApiSuccess(data)) {
 | API `/api/admin/ai-training/*` | AI 训练管理 |
 | API `/api/admin/ai-content/*` | AI 内容生成 |
 | API `/api/admin/ai-knowledge` | 知识库管理 |
+| API `/api/admin/ai-knowledge/import-seed` | 符宝网知识库一键导入（34 篇，标题去重） |
 
 ### 5. 免费送活动
 | 路径 | 说明 |
@@ -294,7 +295,11 @@ if (isApiSuccess(data)) {
 | `/admin/orders` | 订单管理（发货/关闭/绑码） |
 | `/admin/refunds` | 售后管理 |
 | `/admin/goods-codes` | 一物一码管理（生成/绑定/作废） |
-| `/admin/users` | 用户管理 |
+| `/admin/users` | 用户管理（查看/编辑资料弹窗） |
+| `/admin/distribution` | 二级分销管理（配置编辑/分销商审核/团队管理） |
+| API `/api/admin/users/[id]` | 用户详情（GET）/资料编辑（PUT，含积分/状态） |
+| API `/api/admin/distribution` | 分销配置与分销商管理（GET+POST action） |
+| API `/api/admin/withdrawals` | 分销提现审核（统一 withdrawal_records 表） |
 | `/admin/merchants` | 商家管理 |
 | `/admin/news` | 新闻管理 |
 | `/admin/categories` | 分类管理 |
@@ -308,8 +313,9 @@ if (isApiSuccess(data)) {
 | API `/api/admin/stats` | 统计数据 |
 | API `/api/admin/orders/[id]/ship` | 订单发货（含一物一码绑定） |
 | API `/api/admin/orders/[id]/cancel` | 关闭订单（恢复库存） |
+| API `/api/admin/orders` | 订单 CRUD（GET 列表/POST 创建/PUT 编辑/DELETE 删除，DELETE 仅 pending/cancelled） |
 | API `/api/admin/refunds` | 售后处理（同意/拒绝/完成） |
-| API `/api/admin/goods-codes` | 一物一码生成/绑定/作废 |
+| API `/api/admin/goods-codes` | 一物一码生成/绑定/作废/媒体（图片+视频） |
 | API `/api/admin/analytics` | 分析数据 |
 | API `/api/admin/announcement` | 公告管理 |
 | API `/api/admin/certificate` | 证书管理 |

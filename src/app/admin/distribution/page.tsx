@@ -54,20 +54,23 @@ import { toast } from 'sonner';
 
 interface DistributionStats {
   total_distributors: number;
-  total_team_members: number;
+  total_team_members?: number;
   total_commission: number;
   available_commission: number;
   today_commission: number;
   month_commission: number;
   pending_applications: number;
+  pending_withdrawals?: number;
 }
 
-interface DistributionConfig {
-  id?: number;
-  level: number;
-  rate: number;
-  team_leader_rate: number;
-  description?: string;
+/** 標準二級分銷全局設置（對應 distribution_settings KV） */
+interface DistributionSettings {
+  enabled: number;
+  self_buy: number;
+  level1_rate: number;
+  level2_rate: number;
+  withdraw_min: number;
+  settle_days: number;
 }
 
 interface Distributor {
@@ -103,7 +106,14 @@ interface PendingApplication {
 export default function AdminDistributionPage() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DistributionStats | null>(null);
-  const [config, setConfig] = useState<DistributionConfig[]>([]);
+  const [settings, setSettings] = useState<DistributionSettings>({
+    enabled: 1,
+    self_buy: 0,
+    level1_rate: 10,
+    level2_rate: 5,
+    withdraw_min: 100,
+    settle_days: 7,
+  });
   const [distributors, setDistributors] = useState<Distributor[]>([]);
   const [pendingApps, setPendingApps] = useState<PendingApplication[]>([]);
   const [saving, setSaving] = useState(false);
@@ -134,7 +144,7 @@ export default function AdminDistributionPage() {
       if (statsResult.success) setStats(statsResult.data);
 
       const configResult = await configRes.json();
-      if (configResult.success) setConfig(configResult.data);
+      if (configResult.success && configResult.data) setSettings(configResult.data);
 
       const distResult = await distRes.json();
       if (distResult.success) {
@@ -157,11 +167,12 @@ export default function AdminDistributionPage() {
       const res = await fetch('/api/admin/distribution', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update_config', data: config }),
+        body: JSON.stringify({ action: 'update_config', data: settings }),
       });
       const result = await res.json();
       if (result.success) {
         toast.success('配置已保存');
+        if (result.data) setSettings(result.data);
       } else {
         toast.error(result.error || '保存失敗');
       }
@@ -218,8 +229,8 @@ export default function AdminDistributionPage() {
     }
   };
 
-  const updateConfig = (level: number, field: 'rate' | 'team_leader_rate', value: number) => {
-    setConfig((prev) => prev.map((c) => (c.level === level ? { ...c, [field]: value } : c)));
+  const updateSetting = (field: keyof DistributionSettings, value: number) => {
+    setSettings((prev) => ({ ...prev, [field]: value }));
   };
 
   const filteredDistributors = distributors.filter((d) => {
@@ -274,11 +285,11 @@ export default function AdminDistributionPage() {
           <CardContent className="pt-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                <Users className="w-5 h-5 text-green-600" />
+                <DollarSign className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">團隊成員</p>
-                <p className="text-xl font-bold">{stats?.total_team_members || 0}</p>
+                <p className="text-sm text-muted-foreground">待打款提現</p>
+                <p className="text-xl font-bold">{stats?.pending_withdrawals || 0}</p>
               </div>
             </div>
           </CardContent>
@@ -347,55 +358,128 @@ export default function AdminDistributionPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* 佣金配置 */}
+        {/* 佣金配置（標準二級分銷） */}
         <TabsContent value="config" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>分銷佣金配置</CardTitle>
-              <CardDescription>設置各級分銷商的佣金比例和團隊長獎勵</CardDescription>
+              <CardTitle>分銷設置（標準二級分銷）</CardTitle>
+              <CardDescription>佣金在買家支付後按邀請鏈自動計算：直接邀請人得一級佣金，再上一級得二級佣金</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-6">
-                {config.map((c) => (
-                  <div key={c.level} className="grid grid-cols-3 gap-4 items-end">
+                {/* 開關區 */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex items-center justify-between p-4 border rounded-lg">
                     <div>
-                      <Label>{c.level === 1 ? '一級' : c.level === 2 ? '二級' : '三級'}分銷</Label>
-                      <div className="mt-2 p-3 bg-muted rounded-lg">
-                        <p className="text-sm text-muted-foreground">佣金等級</p>
-                        <p className="text-lg font-bold">{c.level}級</p>
-                      </div>
+                      <p className="font-medium">分銷總開關</p>
+                      <p className="text-sm text-muted-foreground">關閉後新訂單不再產生傭金</p>
                     </div>
-                    <div>
-                      <Label>佣金比例 (%)</Label>
-                      <Input
-                        type="number"
-                        value={c.rate}
-                        onChange={(e) => updateConfig(c.level, 'rate', parseFloat(e.target.value) || 0)}
-                        step="0.1"
-                        min="0"
-                        max="100"
-                      />
-                    </div>
-                    <div>
-                      <Label>團隊長獎勵 (%)</Label>
-                      <Input
-                        type="number"
-                        value={c.team_leader_rate}
-                        onChange={(e) => updateConfig(c.level, 'team_leader_rate', parseFloat(e.target.value) || 0)}
-                        step="0.1"
-                        min="0"
-                        max="100"
-                      />
-                    </div>
+                    <Button
+                      variant={settings.enabled ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => updateSetting('enabled', settings.enabled ? 0 : 1)}
+                    >
+                      {settings.enabled ? (
+                        <>
+                          <ToggleRight className="w-4 h-4 mr-1" />
+                          已開啟
+                        </>
+                      ) : (
+                        <>
+                          <ToggleLeft className="w-4 h-4 mr-1" />
+                          已關閉
+                        </>
+                      )}
+                    </Button>
                   </div>
-                ))}
+                  <div className="flex items-center justify-between p-4 border rounded-lg">
+                    <div>
+                      <p className="font-medium">自購返傭</p>
+                      <p className="text-sm text-muted-foreground">分銷員自己下單是否計一級傭金</p>
+                    </div>
+                    <Button
+                      variant={settings.self_buy ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => updateSetting('self_buy', settings.self_buy ? 0 : 1)}
+                    >
+                      {settings.self_buy ? (
+                        <>
+                          <ToggleRight className="w-4 h-4 mr-1" />
+                          已開啟
+                        </>
+                      ) : (
+                        <>
+                          <ToggleLeft className="w-4 h-4 mr-1" />
+                          已關閉
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* 佣金比例區 */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>一級佣金比例（直接邀請人，%）</Label>
+                    <Input
+                      type="number"
+                      className="mt-2"
+                      value={settings.level1_rate}
+                      onChange={(e) => updateSetting('level1_rate', parseFloat(e.target.value) || 0)}
+                      step="0.1"
+                      min="0"
+                      max="50"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">例：買家實付 100 元，比例 10%，直接邀請人得 HK$10</p>
+                  </div>
+                  <div>
+                    <Label>二級佣金比例（間接邀請人，%）</Label>
+                    <Input
+                      type="number"
+                      className="mt-2"
+                      value={settings.level2_rate}
+                      onChange={(e) => updateSetting('level2_rate', parseFloat(e.target.value) || 0)}
+                      step="0.1"
+                      min="0"
+                      max="50"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">邀請人再上一級的分銷員可得的傭金比例</p>
+                  </div>
+                </div>
+
+                {/* 提現與結算區 */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>最低提現金額（元）</Label>
+                    <Input
+                      type="number"
+                      className="mt-2"
+                      value={settings.withdraw_min}
+                      onChange={(e) => updateSetting('withdraw_min', parseFloat(e.target.value) || 0)}
+                      min="0"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">分銷員可用傭金低於此金額不可申請提現</p>
+                  </div>
+                  <div>
+                    <Label>傭金凍結天數（確認收貨後）</Label>
+                    <Input
+                      type="number"
+                      className="mt-2"
+                      value={settings.settle_days}
+                      onChange={(e) => updateSetting('settle_days', parseFloat(e.target.value) || 0)}
+                      min="0"
+                      max="90"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">買家確認收貨後傭金進入可用餘額（0 為立即結算）</p>
+                  </div>
+                </div>
 
                 <Separator />
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <AlertCircle className="w-4 h-4" />
-                    <span>修改後即時生效，請謹慎操作</span>
+                    <span>修改後即時生效，單級比例上限 50%；已有訂單傭金不受影響</span>
                   </div>
                   <Button onClick={handleSaveConfig} disabled={saving}>
                     {saving ? (

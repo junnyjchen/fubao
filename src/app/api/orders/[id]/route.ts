@@ -6,6 +6,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { queryOne, query, update as dbUpdate } from '@/lib/db';
 import { getAuthUserId } from '@/lib/auth/apiAuth';
+import { ensureGoodsCodesTable, hasColumn } from '@/lib/order-fulfillment';
+import { settleOrderCommission, cancelOrderCommission } from '@/lib/distribution';
 
 
 
@@ -44,12 +46,36 @@ export async function GET(
       }
     }
 
+    // 一物一碼（含開光圖片 / 視頻，供前臺點開查看）
+    let codes: Array<Record<string, unknown>> = [];
+    try {
+      await ensureGoodsCodesTable();
+      const codeRows = await query(
+        "SELECT code, status, bound_at, images, video FROM goods_codes WHERE order_id = ? AND status = 'bound' ORDER BY id ASC",
+        [id]
+      );
+      codes = (codeRows as Array<Record<string, unknown>>).map((row) => {
+        let images: string[] = [];
+        try {
+          images = Array.isArray(row.images)
+            ? (row.images as unknown[]).map(String)
+            : JSON.parse(String(row.images || '[]'));
+        } catch {
+          images = [];
+        }
+        return { code: row.code, status: row.status, bound_at: row.bound_at, images, video: row.video || '' };
+      });
+    } catch {
+      codes = [];
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         ...order,
         items,
         address,
+        codes,
       },
     });
   } catch (error) {
@@ -83,9 +109,13 @@ export async function PUT(
     if (body.status) {
       updateData.status = body.status;
       if (body.status === 'cancelled') updateData.updated_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
-      if (body.status === 'delivered') updateData.delivered_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      // 簽收即完成：僅在列存在時寫時間欄位
+      if (body.status === 'completed' && (await hasColumn('orders', 'completed_at'))) {
+        updateData.completed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      }
     }
-    if (body.remark !== undefined) updateData.remark = body.remark;
+    if (body.note !== undefined) updateData.note = body.note;
+    if (body.remark !== undefined && (await hasColumn('orders', 'remark'))) updateData.remark = body.remark;
     // 支付状态更新
     if (body.payment_status) updateData.payment_status = body.payment_status;
     if (body.payment_method) updateData.payment_method = body.payment_method;
@@ -96,6 +126,10 @@ export async function PUT(
     }
 
     await dbUpdate('orders', updateData, { id: parseInt(id) });
+
+    // 分銷傭金鉤子：確認收貨結算 / 取消作廢
+    if (body.status === 'completed') await settleOrderCommission(parseInt(id));
+    if (body.status === 'cancelled' || body.status === 'refunded') await cancelOrderCommission(parseInt(id));
 
     return NextResponse.json({ success: true, message: '更新成功' });
   } catch (error) {

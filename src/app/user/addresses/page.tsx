@@ -32,13 +32,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   MapPin,
   Plus,
   Edit,
@@ -57,6 +50,7 @@ import { useAuth } from '@/lib/auth/context';
 import { useI18n } from '@/lib/i18n';
 import { AuthDialog } from '@/components/auth/AuthDialog';
 import { AddressListSkeleton } from '@/components/common/PageSkeletons';
+import RegionCascader from '@/components/common/RegionCascader';
 
 interface Address {
   id: number;
@@ -70,16 +64,6 @@ interface Address {
   tag?: string;
   created_at: string;
 }
-
-// 香港地区数据
-const hongKongDistricts: Record<string, string[]> = {
-  '香港島': ['中西區', '東區', '南區', '灣仔區'],
-  '九龍': ['九龍城區', '觀塘區', '深水埗區', '黃大仙區', '油尖旺區'],
-  '新界': ['離島區', '葵青區', '北區', '西貢區', '沙田區', '大埔區', '荃灣區', '屯門區', '元朗區'],
-  'Hong Kong Island': ['Central & Western', 'Eastern', 'Southern', 'Wan Chai'],
-  'Kowloon': ['Kowloon City', 'Kwun Tong', 'Sham Shui Po', 'Wong Tai Sin', 'Yau Tsim Mong'],
-  'New Territories': ['Islands', 'Kwai Tsing', 'North', 'Sai Kung', 'Sha Tin', 'Tai Po', 'Tsuen Wan', 'Tuen Mun', 'Yuen Long'],
-};
 
 const addressTags = [
   { value: 'home', labelKey: 'tagHome', icon: Home },
@@ -169,7 +153,7 @@ const AddressCard = memo(function AddressCard({
 
 export default function AddressesPage() {
   const { user, loading: authLoading } = useAuth();
-  const { t, isRTL, lang } = useI18n();
+  const { t, isRTL } = useI18n();
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
@@ -193,18 +177,6 @@ export default function AddressesPage() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
   const addr = t.userPage.address;
-
-  // 根据语言选择地区数据
-  const getDistricts = useCallback(() => {
-    if (lang === 'en') {
-      return {
-        'Hong Kong Island': ['Central & Western', 'Eastern', 'Southern', 'Wan Chai'],
-        'Kowloon': ['Kowloon City', 'Kwun Tong', 'Sham Shui Po', 'Wong Tai Sin', 'Yau Tsim Mong'],
-        'New Territories': ['Islands', 'Kwai Tsing', 'North', 'Sai Kung', 'Sha Tin', 'Tai Po', 'Tsuen Wan', 'Tuen Mun', 'Yuen Long'],
-      };
-    }
-    return hongKongDistricts;
-  }, [lang]);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -233,21 +205,19 @@ export default function AddressesPage() {
   }, [addr.messages.loadFailed]);
 
   const openAddForm = useCallback(() => {
-    const districts = getDistricts();
-    const firstRegion = Object.keys(districts)[0];
     setEditingId(null);
     setFormData({
       name: '',
       phone: '',
-      province: firstRegion,
-      city: lang === 'en' ? 'Hong Kong' : '香港',
+      province: '香港特別行政區',
+      city: '',
       district: '',
       address: '',
       isDefault: addresses.length === 0,
       tag: '',
     });
     setShowForm(true);
-  }, [addresses.length, getDistricts, lang]);
+  }, [addresses.length]);
 
   const openEditForm = useCallback((address: Address) => {
     setEditingId(address.id);
@@ -375,8 +345,6 @@ export default function AddressesPage() {
     }
   }, [addr.messages, loadAddresses]);
 
-  const districts = getDistricts();
-
   if (authLoading || loading) {
     return <AddressListSkeleton />;
   }
@@ -468,44 +436,10 @@ export default function AddressesPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>{addr.form.region} *</Label>
-                <Select
-                  value={formData.province}
-                  onValueChange={(value) => setFormData({ ...formData, province: value, district: '' })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={addr.form.regionPlaceholder} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.keys(districts).map((region) => (
-                      <SelectItem key={region} value={region}>
-                        {region}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>{addr.form.district} *</Label>
-                <Select
-                  value={formData.district}
-                  onValueChange={(value) => setFormData({ ...formData, district: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={addr.form.districtPlaceholder} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(districts[formData.province] || []).map((district) => (
-                      <SelectItem key={district} value={district}>
-                        {district}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            <RegionCascader
+              value={{ province: formData.province, city: formData.city, district: formData.district }}
+              onChange={(v) => setFormData({ ...formData, ...v })}
+            />
 
             <div className="space-y-2">
               <Label>{addr.form.detailAddress} *</Label>

@@ -35,6 +35,7 @@ import {
   Ban,
   Link2,
   Sparkles,
+  ImageIcon,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 
@@ -46,6 +47,8 @@ interface GoodsCode {
   order_no: string | null;
   goods_name: string | null;
   status: string;
+  images?: string | null;
+  video?: string | null;
   bound_at: string | null;
   created_at: string;
 }
@@ -81,6 +84,88 @@ export default function AdminGoodsCodesPage() {
   const [bindTarget, setBindTarget] = useState<GoodsCode | null>(null);
   const [bindOrderId, setBindOrderId] = useState('');
   const [processing, setProcessing] = useState(false);
+
+  // 媒體管理彈窗（開光圖片/視頻）
+  const [mediaTarget, setMediaTarget] = useState<GoodsCode | null>(null);
+  const [mediaImages, setMediaImages] = useState<string[]>([]);
+  const [mediaVideo, setMediaVideo] = useState('');
+  const [mediaSaving, setMediaSaving] = useState(false);
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaVideoInput, setMediaVideoInput] = useState('');
+
+  const parseMediaImages = (raw?: string | null): string[] => {
+    if (!raw) return [];
+    try {
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter((u) => typeof u === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const openMediaDialog = (code: GoodsCode) => {
+    setMediaTarget(code);
+    setMediaImages(parseMediaImages(code.images));
+    setMediaVideo(code.video || '');
+    setMediaVideoInput('');
+  };
+
+  const handleMediaUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    kind: 'image' | 'video'
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setMediaUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'goods-codes');
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.url) {
+        if (kind === 'image') setMediaImages((prev) => [...prev, data.url]);
+        else setMediaVideo(data.url);
+      } else {
+        window.alert(data.error || '上傳失敗');
+      }
+    } catch (error) {
+      console.error('上傳失敗:', error);
+      window.alert('上傳失敗');
+    } finally {
+      setMediaUploading(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleSaveMedia = async () => {
+    if (!mediaTarget) return;
+    setMediaSaving(true);
+    try {
+      const res = await fetch('/api/admin/goods-codes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: mediaTarget.id,
+          images: mediaImages,
+          video: mediaVideo,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        window.alert('媒體已保存');
+        setMediaTarget(null);
+        loadCodes();
+      } else {
+        window.alert(data.error || '保存失敗');
+      }
+    } catch (error) {
+      console.error('保存媒體失敗:', error);
+      window.alert('保存失敗');
+    } finally {
+      setMediaSaving(false);
+    }
+  };
 
   const loadGoodsList = useCallback(async () => {
     try {
@@ -397,6 +482,10 @@ export default function AdminGoodsCodesPage() {
                             綁定訂單
                           </Button>
                         )}
+                        <Button size="sm" variant="outline" onClick={() => openMediaDialog(code)}>
+                          <ImageIcon className="w-4 h-4 mr-1" />
+                          媒體
+                        </Button>
                         {code.status !== 'void' && (
                           <Button size="sm" variant="ghost" onClick={() => handleVoid(code)}>
                             <Ban className="w-4 h-4 mr-1" />
@@ -444,6 +533,122 @@ export default function AdminGoodsCodesPage() {
             </Button>
             <Button onClick={handleBind} disabled={processing}>
               {processing ? '綁定中...' : '確認綁定'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 媒體管理彈窗：開光圖片 / 科儀視頻 */}
+      <Dialog open={!!mediaTarget} onOpenChange={(o) => !o && setMediaTarget(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>一物一碼媒體管理</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
+            <div>
+              <p className="text-sm text-muted-foreground">防偽碼</p>
+              <p className="font-mono font-medium">{mediaTarget?.code}</p>
+            </div>
+
+            {/* 圖片區 */}
+            <div className="space-y-2">
+              <Label>開光 / 手繪圖片（可多張）</Label>
+              <div className="flex items-center gap-2">
+                <label className="cursor-pointer">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleMediaUpload(e, 'image')}
+                  />
+                  <span className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
+                    {mediaUploading ? '上傳中...' : '+ 上傳圖片'}
+                  </span>
+                </label>
+                <Input
+                  placeholder="或粘貼圖片 URL 後回車"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const v = e.currentTarget.value.trim();
+                      if (v) {
+                        setMediaImages((prev) => [...prev, v]);
+                        e.currentTarget.value = '';
+                      }
+                    }
+                  }}
+                />
+              </div>
+              {mediaImages.length > 0 && (
+                <div className="grid grid-cols-4 gap-2">
+                  {mediaImages.map((url, idx) => (
+                    <div key={`${url}-${idx}`} className="relative group">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`開光圖片 ${idx + 1}`}
+                        className="w-full h-20 object-cover rounded-md border"
+                      />
+                      <button
+                        type="button"
+                        className="absolute top-1 right-1 rounded-full bg-black/60 text-white w-5 h-5 text-xs opacity-0 group-hover:opacity-100"
+                        onClick={() => setMediaImages((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 視頻區 */}
+            <div className="space-y-2">
+              <Label>科儀開光視頻（MP4 / WebM，≤50MB）</Label>
+              <div className="flex items-center gap-2">
+                <label className="cursor-pointer">
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/*"
+                    className="hidden"
+                    onChange={(e) => handleMediaUpload(e, 'video')}
+                  />
+                  <span className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
+                    {mediaUploading ? '上傳中...' : '+ 上傳視頻'}
+                  </span>
+                </label>
+                <Input
+                  placeholder="或粘貼視頻 URL 後回車"
+                  value={mediaVideoInput}
+                  onChange={(e) => setMediaVideoInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && mediaVideoInput.trim()) {
+                      setMediaVideo(mediaVideoInput.trim());
+                      setMediaVideoInput('');
+                    }
+                  }}
+                />
+              </div>
+              {mediaVideo && (
+                <div className="space-y-2">
+                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                  <video src={mediaVideo} controls className="w-full rounded-md border" />
+                  <Button size="sm" variant="ghost" onClick={() => setMediaVideo('')}>
+                    移除視頻
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              保存後，買家可在「我的訂單 → 訂單詳情」點開一物一碼查看開光圖片與科儀視頻。
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMediaTarget(null)}>
+              取消
+            </Button>
+            <Button onClick={handleSaveMedia} disabled={mediaSaving}>
+              {mediaSaving ? '保存中...' : '保存媒體'}
             </Button>
           </DialogFooter>
         </DialogContent>

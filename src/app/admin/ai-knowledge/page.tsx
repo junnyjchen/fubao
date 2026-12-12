@@ -101,12 +101,59 @@ export default function AIKnowledgePage() {
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<string | null>(null);
+
+  const handleImportSeed = async () => {
+    if (!confirm('將導入符寶網官方基礎知識庫（平臺介紹/購物指南/售後服務/玄門文化/分銷合作），已存在的內容自動跳過。確認導入？')) {
+      return;
+    }
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const res = await fetch('/api/admin/ai-knowledge/import-seed', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        setImportResult(`導入完成：新增 ${data.imported} 篇，跳過 ${data.skipped} 篇（已存在），共 ${data.total} 篇${(data.failed || []).length ? '，失敗 ' + data.failed.length + ' 篇' : ''}`);
+        loadDocuments();
+      } else {
+        setImportResult('導入失敗：' + (data.error || '未知錯誤'));
+      }
+    } catch (e: any) {
+      setImportResult('導入失敗：' + (e?.message || '網絡錯誤'));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">AI 知识库</h1>
           <p className="text-muted-foreground mt-1">上传文档资料，AI 助手将基于这些内容回答问题</p>
+        </div>
+      </div>
+
+      {/* 官方知识一键导入 */}
+      <div className="bg-card border border-border rounded-xl p-6 mb-6">
+        <h2 className="font-semibold text-foreground mb-3">导入符寶網官方知識庫</h2>
+        <p className="text-sm text-muted-foreground mb-3">
+          一鍵導入平臺官方基礎知識（平臺介紹 / 購物指南 / 售後服務 / 玄門文化 / 分銷合作），涵蓋用戶常見問題，導入後 AI 助手即可正式上線答疑。已導入內容自動跳過，可重複執行。
+        </p>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleImportSeed}
+            disabled={importing}
+            className="px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
+          >
+            {importing ? '導入中...' : '一鍵導入官方知識'}
+          </button>
+          {importResult && (
+            <p className={`text-sm ${importResult.startsWith('導入完成') ? 'text-green-600' : 'text-destructive'}`}>
+              {importResult}
+            </p>
+          )}
         </div>
       </div>
 

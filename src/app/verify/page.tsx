@@ -11,6 +11,9 @@ interface VerifyResult {
   status: string;
   message: string;
   goods_name?: string | null;
+  goods_image?: string | null;
+  images?: string[];
+  video?: string;
   bound_at?: string | null;
 }
 
@@ -103,6 +106,28 @@ export default function VerifyCodePage() {
                       <span className="text-muted-foreground">授權時間：</span>
                       <span className="font-medium">{new Date(result.bound_at).toLocaleString('zh-TW')}</span>
                     </p>
+                  )}
+                  {/* 開光 / 實拍媒體 */}
+                  {((result.images || []).length > 0 || result.video) && (
+                    <div className="pt-3 space-y-3">
+                      {(result.images || []).length > 0 && (
+                        <div className="grid grid-cols-3 gap-2">
+                          {result.images!.map((img, idx) => (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              key={idx}
+                              src={img}
+                              alt={`開光實拍 ${idx + 1}`}
+                              className="w-full aspect-square object-cover rounded-lg border"
+                              loading="lazy"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {result.video && (
+                        <video src={result.video} controls className="w-full rounded-lg border" />
+                      )}
+                    </div>
                   )}
                 </div>
               )}

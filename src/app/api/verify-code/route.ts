@@ -22,13 +22,24 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: '請輸入防偽碼' }, { status: 400 });
     }
 
-    const record = await queryOne(
-      `SELECT gc.code, gc.status, gc.bound_at, g.name as goods_name
+    // 查碼記查碼記錄（歷史庫商品主圖列可能是 main_image 或 image，容錯兩種列名）
+    let record = await queryOne(
+      `SELECT gc.code, gc.status, gc.bound_at, gc.images, gc.video, g.name as goods_name, g.main_image as goods_main_image
        FROM goods_codes gc
        LEFT JOIN goods g ON g.id = gc.goods_id
        WHERE gc.code = ?`,
       [code]
-    );
+    ).catch(() => null);
+
+    if (!record) {
+      record = await queryOne(
+        `SELECT gc.code, gc.status, gc.bound_at, gc.images, gc.video, g.name as goods_name, g.image as goods_main_image
+         FROM goods_codes gc
+         LEFT JOIN goods g ON g.id = gc.goods_id
+         WHERE gc.code = ?`,
+        [code]
+      ).catch(() => null);
+    }
 
     if (!record) {
       return NextResponse.json({
@@ -58,11 +69,24 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // 解析開光/實拍媒體
+    let images: string[] = [];
+    try {
+      images = Array.isArray(record.images)
+        ? (record.images as unknown[]).map(String)
+        : JSON.parse(String(record.images || '[]'));
+    } catch {
+      images = [];
+    }
+
     return NextResponse.json({
       success: true,
       valid: true,
       status: 'bound',
       goods_name: record.goods_name ? String(record.goods_name) : null,
+      goods_image: record.goods_main_image ? String(record.goods_main_image) : null,
+      images,
+      video: record.video ? String(record.video) : '',
       bound_at: record.bound_at ? String(record.bound_at) : null,
       message: '驗證通過：正品授權碼',
     });

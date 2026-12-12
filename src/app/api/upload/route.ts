@@ -19,8 +19,18 @@ const ALLOWED_IMAGE_TYPES = [
   'image/svg+xml',
 ];
 
-/** 最大文件大小 (5MB) */
+/** 支持的视频类型（一物一碼開光影像等場景） */
+const ALLOWED_VIDEO_TYPES = [
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+];
+
+/** 图片最大文件大小 (5MB) */
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+/** 视频最大文件大小 (50MB) */
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 
 /** 
  * 上传目录 — 优先使用 COZE_WORKSPACE_PATH，兼容 standalone 模式
@@ -48,24 +58,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '請選擇文件' }, { status: 400 });
     }
 
-    // 验证文件类型
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    const isImage = ALLOWED_IMAGE_TYPES.includes(file.type);
+    const isVideo = ALLOWED_VIDEO_TYPES.includes(file.type);
+
+    // 验证文件类型（圖片或視頻）
+    if (!isImage && !isVideo) {
       return NextResponse.json(
-        { error: '不支持的文件類型，僅支持 JPG、PNG、GIF、WebP、SVG' },
+        { error: '不支持的文件類型，僅支持 JPG、PNG、GIF、WebP、SVG 圖片或 MP4、WebM 視頻' },
         { status: 400 }
       );
     }
 
-    // 验证文件大小
-    if (file.size > MAX_FILE_SIZE) {
+    // 验证文件大小（視頻放寬到 50MB）
+    const sizeLimit = isVideo ? MAX_VIDEO_SIZE : MAX_FILE_SIZE;
+    if (file.size > sizeLimit) {
       return NextResponse.json(
-        { error: '文件大小不能超過 5MB' },
+        { error: isVideo ? '視頻大小不能超過 50MB' : '文件大小不能超過 5MB' },
         { status: 400 }
       );
     }
+
+    const targetFolder = isVideo ? 'videos' : (formData.get('folder') as string) || 'images';
 
     // 确保上传目录存在
-    const targetDir = path.join(UPLOAD_DIR, folder);
+    const targetDir = path.join(UPLOAD_DIR, targetFolder);
     if (!existsSync(targetDir)) {
       await mkdir(targetDir, { recursive: true });
     }

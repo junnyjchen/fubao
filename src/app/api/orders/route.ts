@@ -3,6 +3,7 @@ import { query, queryOne, insert as dbInsert, update as dbUpdate, count, remove 
 import { getAuthUser } from '@/lib/auth/apiAuth';
 import { sendOrderConfirmationEmail } from '@/lib/email/service';
 import { successResponse, listResponse, errorResponse, messageResponse } from '@/lib/api-response';
+import { awardOrderCommission, settleOrderCommission, cancelOrderCommission } from '@/lib/distribution';
 
 function generateOrderNo() {
   const now = new Date();
@@ -402,6 +403,8 @@ export async function PUT(request: NextRequest) {
         }
       } catch { /* ignore */ }
       await dbUpdate('orders', effectiveOrderId, cancelUpdates);
+      // 分銷傭金作廢
+      cancelOrderCommission(effectiveOrderId).catch(() => undefined);
       return messageResponse('訂單已取消');
     }
 
@@ -421,6 +424,8 @@ export async function PUT(request: NextRequest) {
         }
       } catch { /* ignore */ }
       await dbUpdate('orders', effectiveOrderId, updates);
+      // 分銷傭金生成（二級分銷鉤子，冪等）
+      awardOrderCommission(effectiveOrderId).catch(() => undefined);
       return messageResponse('支付成功');
     }
 
@@ -434,6 +439,8 @@ export async function PUT(request: NextRequest) {
         }
       } catch { /* ignore */ }
       await dbUpdate('orders', effectiveOrderId, confirmUpdates);
+      // 確認收貨：分銷傭金結算入可用餘額
+      settleOrderCommission(effectiveOrderId).catch(() => undefined);
       return messageResponse('訂單已確認收貨');
     }
 

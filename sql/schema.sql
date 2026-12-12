@@ -536,6 +536,93 @@ CREATE TABLE IF NOT EXISTS `distributors` (
   INDEX `idx_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ------------------------------------------------------------
+-- 標準二級分銷（2026-11 新增，運行時也會懶建/補列）
+-- ------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `user_distribution` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL UNIQUE,
+  `parent_id` INT UNSIGNED NULL COMMENT '上級分銷記錄 ID',
+  `invite_code` VARCHAR(32) NOT NULL DEFAULT '',
+  `real_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `phone` VARCHAR(30) NOT NULL DEFAULT '',
+  `status` TINYINT NOT NULL DEFAULT 0 COMMENT '0待審核 1通過 2拒絕',
+  `is_team_leader` TINYINT NOT NULL DEFAULT 0,
+  `team_count` INT NOT NULL DEFAULT 0,
+  `direct_count` INT NOT NULL DEFAULT 0,
+  `level_2_count` INT NOT NULL DEFAULT 0,
+  `total_commission` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `available_commission` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `frozen_commission` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `withdrawn_commission` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `total_team_sales` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_user_id` (`user_id`),
+  INDEX `idx_invite_code` (`invite_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `distribution_applications` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `real_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `phone` VARCHAR(30) NOT NULL DEFAULT '',
+  `wechat` VARCHAR(100) NOT NULL DEFAULT '',
+  `reason` TEXT,
+  `social_followers` INT NOT NULL DEFAULT 0,
+  `social_platform` VARCHAR(100) NOT NULL DEFAULT '',
+  `invite_code` VARCHAR(32) NOT NULL DEFAULT '',
+  `status` TINYINT NOT NULL DEFAULT 0 COMMENT '0待審核 1通過 2拒絕',
+  `review_note` VARCHAR(255) NOT NULL DEFAULT '',
+  `reviewed_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `commission_records` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `distributor_id` INT UNSIGNED NOT NULL COMMENT '傭金歸屬用戶 ID',
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_no` VARCHAR(64) NOT NULL DEFAULT '',
+  `buyer_id` INT UNSIGNED NOT NULL,
+  `level` TINYINT NOT NULL DEFAULT 1 COMMENT '1一級 2二級',
+  `base_amount` DECIMAL(12,2) NOT NULL DEFAULT 0 COMMENT '計傭基數（實付金額）',
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending/settled/cancelled',
+  `settled_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uk_order_level_user` (`order_id`, `level`, `distributor_id`),
+  INDEX `idx_distributor` (`distributor_id`),
+  INDEX `idx_order` (`order_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `withdrawal_records` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `distributor_id` INT UNSIGNED NOT NULL COMMENT '分銷記錄 ID（user_distribution.id）',
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `bank_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `bank_account` VARCHAR(100) NOT NULL DEFAULT '',
+  `bank_holder` VARCHAR(100) NOT NULL DEFAULT '',
+  `status` TINYINT NOT NULL DEFAULT 0 COMMENT '0待審核 1已打款 2已拒絕',
+  `remark` VARCHAR(255) NOT NULL DEFAULT '',
+  `processed_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_distributor` (`distributor_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 分銷預設置（二級：一級10%、二級5%）
+INSERT IGNORE INTO `distribution_settings` (`key`, `value`) VALUES
+  ('enabled', '1'),
+  ('self_buy', '0'),
+  ('level1_rate', '10'),
+  ('level2_rate', '5'),
+  ('withdraw_min', '100'),
+  ('settle_days', '7');
+
+-- users 邀請關係列（若缺失請執行）
+-- ALTER TABLE `users` ADD COLUMN `invited_by` INT UNSIGNED NULL DEFAULT NULL, ADD INDEX `idx_invited_by` (`invited_by`);
+
 -- ============================================================
 -- 系統設置
 -- ============================================================
@@ -799,6 +886,8 @@ CREATE TABLE IF NOT EXISTS `goods_codes` (
   `code` VARCHAR(64) NOT NULL UNIQUE,
   `order_id` INT UNSIGNED NULL DEFAULT NULL,
   `status` VARCHAR(20) NOT NULL DEFAULT 'unused' COMMENT 'unused/bound/void',
+  `images` TEXT NULL COMMENT '開光/手繪圖片 URL 數組（JSON）',
+  `video` VARCHAR(500) NULL COMMENT '科儀開光視頻 URL',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `bound_at` DATETIME NULL,
   INDEX `idx_goods_id` (`goods_id`),

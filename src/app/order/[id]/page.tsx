@@ -9,6 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { RequireAuth } from '@/components/auth/RequireAuth';
 import {
   ArrowLeft,
@@ -22,6 +28,9 @@ import {
   MapPin,
   Phone,
   Loader2,
+  ScanLine,
+  ImageIcon,
+  Play,
 } from 'lucide-react';
 
 interface OrderItem {
@@ -32,6 +41,14 @@ interface OrderItem {
   price: string;
   quantity: number;
   totalPrice: string;
+}
+
+interface GoodsCode {
+  code: string;
+  status: string;
+  bound_at: string | null;
+  images: string[];
+  video: string;
 }
 
 interface Order {
@@ -50,6 +67,7 @@ interface Order {
   receiveTime: string | null;
   createdAt: string;
   items: OrderItem[];
+  codes?: GoodsCode[];
 }
 
 // 商品项组件
@@ -100,6 +118,8 @@ function OrderDetailContent() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [codeDetailOpen, setCodeDetailOpen] = useState(false);
+  const [activeCode, setActiveCode] = useState<GoodsCode | null>(null);
 
   const od = t.orderDetail;
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
@@ -339,6 +359,44 @@ function OrderDetailContent() {
           </CardContent>
         </Card>
 
+        {/* 一物一碼 · 開光憑證 */}
+        {(order.codes || []).length > 0 && (
+          <Card className="mb-6 animate-fade-in-up" style={{ animationDelay: '350ms' }}>
+            <CardHeader>
+              <CardTitle className={`flex items-center gap-2 text-base ${isRTL ? 'flex-row-reverse' : ''}`}>
+                <ScanLine className="w-5 h-5 text-primary" />
+                一物一碼 · 開光憑證
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground mb-3">
+                每件符寶均有唯一防偽碼，附道長開光影像，可點開查驗真偽
+              </p>
+              <div className="space-y-2">
+                {order.codes!.map((gc) => (
+                  <div
+                    key={gc.code}
+                    className={`flex items-center justify-between gap-3 p-3 bg-muted/50 rounded-lg ${isRTL ? 'flex-row-reverse' : ''}`}
+                  >
+                    <div className="font-mono text-sm font-semibold">{gc.code}</div>
+                    <div className="flex items-center gap-2">
+                      <Badge className="bg-green-600 text-white">已綁定</Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setActiveCode(gc); setCodeDetailOpen(true); }}
+                      >
+                        <ImageIcon className="w-4 h-4 mr-1" />
+                        查看開光影像
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* 订单信息 */}
         <Card className="mb-6 animate-fade-in-up" style={{ animationDelay: '400ms' }}>
           <CardHeader>
@@ -402,6 +460,53 @@ function OrderDetailContent() {
             </Button>
           )}
         </div>
+
+        {/* 開光影像查看彈窗 */}
+        <Dialog open={codeDetailOpen} onOpenChange={setCodeDetailOpen}>
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ScanLine className="w-5 h-5 text-primary" />
+                開光憑證
+                <span className="font-mono text-sm text-muted-foreground">{activeCode?.code}</span>
+              </DialogTitle>
+            </DialogHeader>
+            {activeCode && (
+              <div className="space-y-4">
+                {activeCode.images.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    {activeCode.images.map((img, idx) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={idx}
+                        src={img}
+                        alt={`開光實拍 ${idx + 1}`}
+                        className="w-full aspect-square object-cover rounded-lg border"
+                        loading="lazy"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">暫無開光圖片</p>
+                )}
+                {activeCode.video && (
+                  <div>
+                    <p className="text-sm font-medium mb-2 flex items-center gap-1">
+                      <Play className="w-4 h-4" />
+                      開光視頻
+                    </p>
+                    <video src={activeCode.video} controls className="w-full rounded-lg border" />
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  綁定時間：{activeCode.bound_at || '—'} · 憑此碼可在
+                  <Link href="/verify" className="text-primary mx-1">驗證頁</Link>
+                  公開查驗
+                </p>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );

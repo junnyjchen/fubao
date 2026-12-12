@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { generateToken } from '@/lib/auth/utils';
 import { cookies } from 'next/headers';
-import { queryOne, insert as dbInsert } from '@/lib/db';
+import { queryOne, query, insert as dbInsert } from '@/lib/db';
 import { sendWelcomeEmail } from '@/lib/email/service';
 
 /**
@@ -99,6 +99,19 @@ export async function POST(request: NextRequest) {
         language: 'zh-TW',
         status: 1,
       }));
+    }
+
+    // 記錄邀請關係（二級分銷鏈；invited_by 列由 distribution 庫懶建）
+    if (invitedBy) {
+      try {
+        await query('UPDATE users SET invited_by = ? WHERE id = ?', [invitedBy, userId]);
+      } catch {
+        try {
+          const { ensureDistributionTables } = await import('@/lib/distribution');
+          await ensureDistributionTables();
+          await query('UPDATE users SET invited_by = ? WHERE id = ?', [invitedBy, userId]);
+        } catch { /* 邀請關係缺失不阻塞註冊 */ }
+      }
     }
 
     // 生成 JWT

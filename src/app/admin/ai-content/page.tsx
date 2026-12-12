@@ -89,6 +89,8 @@ interface Draft {
   content: GeneratedContent;
   category?: string;
   savedAt: string;
+  /** 已發布的草稿在列表中顯示徽章，不重複發布 */
+  published?: boolean;
 }
 
 /** 生成历史 */
@@ -197,6 +199,8 @@ export default function AIContentPage() {
   // 草稿状态
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [showDrafts, setShowDrafts] = useState(false);
+  /** 當前編輯區加載的草稿 ID（編輯回寫、發布後標記） */
+  const [loadedDraftId, setLoadedDraftId] = useState<string | null>(null);
   
   // SEO分析状态
   const [seoAnalysis, setSeoAnalysis] = useState<SEOAnalysis | null>(null);
@@ -259,22 +263,55 @@ export default function AIContentPage() {
     setKeyword(draft.keyword);
     setCategory(draft.category || '');
     setGeneratedContent(draft.content);
+    setLoadedDraftId(draft.id);
     setShowDrafts(false);
-    toast.success('草稿已加載');
+    toast.success('草稿已加載，可繼續編輯後保存或直接發布');
   };
 
   // 删除草稿
   const deleteDraft = (id: string) => {
-    const updatedDrafts = drafts.filter(d => d.id !== id);
-    setDrafts(updatedDrafts);
-    localStorage.setItem('ai-content-drafts', JSON.stringify(updatedDrafts));
+    setDrafts((prev) => {
+      const updatedDrafts = prev.filter(d => d.id !== id);
+      localStorage.setItem('ai-content-drafts', JSON.stringify(updatedDrafts));
+      return updatedDrafts;
+    });
+    if (loadedDraftId === id) setLoadedDraftId(null);
     toast.success('草稿已刪除');
   };
 
-  // 保存当前内容为草稿
+  // 标记草稿为已发布（发布成功后从草稿箱移除）
+  const markDraftPublished = (id: string) => {
+    setDrafts((prev) => {
+      const updatedDrafts = prev.filter(d => d.id !== id);
+      localStorage.setItem('ai-content-drafts', JSON.stringify(updatedDrafts));
+      return updatedDrafts;
+    });
+    if (loadedDraftId === id) setLoadedDraftId(null);
+  };
+
+  // 保存当前内容为草稿（已加载草稿则原位更新）
   const handleSaveDraft = () => {
     if (!generatedContent) return;
-    saveDraft(activeTab, keyword, generatedContent, category);
+    if (loadedDraftId) {
+      setDrafts((prev) => {
+        const updatedDrafts = prev.map(d =>
+          d.id === loadedDraftId
+            ? {
+                ...d,
+                keyword,
+                category,
+                content: generatedContent,
+                savedAt: new Date().toISOString(),
+              }
+            : d
+        );
+        localStorage.setItem('ai-content-drafts', JSON.stringify(updatedDrafts));
+        return updatedDrafts;
+      });
+      toast.success('草稿已更新');
+    } else {
+      saveDraft(activeTab, keyword, generatedContent, category);
+    }
   };
 
   // SEO分析
@@ -572,7 +609,7 @@ export default function AIContentPage() {
     }
   };
 
-  // 发布内容
+  // 发布内容（当前编辑区）
   const handlePublish = async () => {
     if (!generatedContent) return;
 
@@ -603,22 +640,81 @@ export default function AIContentPage() {
       }
 
       toast.success(`「${generatedContent.title}」已成功發佈`);
-      
+
       // 更新历史记录状态
-      const updatedHistory = history.map(h => 
+      const updatedHistory = history.map(h =>
         h.title === generatedContent.title ? { ...h, status: 'published' as const } : h
       );
       setHistory(updatedHistory);
       localStorage.setItem('ai-content-history', JSON.stringify(updatedHistory));
-      
+
+      // 若編輯區來自草稿，發布後將其移出草稿箱（狀態流轉）
+      if (loadedDraftId) {
+        markDraftPublished(loadedDraftId);
+      }
+
       // 清空生成的内容
       setGeneratedContent(null);
       setKeyword('');
+      setLoadedDraftId(null);
     } catch (error) {
       console.error('发布失败:', error);
       toast.error(error instanceof Error ? error.message : '發佈失敗，請重試');
     } finally {
       setPublishing(false);
+    }
+  };
+
+  // 从草稿箱直接发布
+  const [publishingDraftId, setPublishingDraftId] = useState<string | null>(null);
+  const handlePublishDraft = async (draft: Draft) => {
+    if (publishingDraftId) return;
+    setPublishingDraftId(draft.id);
+
+    try {
+      const res = await fetch('/api/admin/ai-content/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: draft.type,
+          content: draft.content,
+          options: {
+            status: true,
+            price: draft.type === 'product' ? 288 : undefined,
+            original_price: draft.type === 'product' ? 388 : undefined,
+            stock: draft.type === 'product' ? 100 : undefined,
+            cover_image: draft.content.coverImage || undefined,
+          },
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || '發佈失敗');
+      }
+
+      toast.success(`草稿「${draft.content.title}」已發佈`);
+
+      // 草稿移出草稿箱
+      markDraftPublished(draft.id);
+
+      // 写入生成历史（published 状态）
+      const newHistory: GenerationHistory = {
+        id: Date.now().toString(),
+        type: draft.type,
+        keyword: draft.keyword,
+        title: draft.content.title,
+        createdAt: new Date().toISOString(),
+        status: 'published',
+      };
+      const updatedHistory = [newHistory, ...history].slice(0, 20);
+      setHistory(updatedHistory);
+      localStorage.setItem('ai-content-history', JSON.stringify(updatedHistory));
+    } catch (error) {
+      console.error('草稿發布失敗:', error);
+      toast.error(error instanceof Error ? error.message : '草稿發佈失敗，請重試');
+    } finally {
+      setPublishingDraftId(null);
     }
   };
 
@@ -1305,21 +1401,42 @@ export default function AIContentPage() {
                   <div className="space-y-2 max-h-[300px] overflow-y-auto">
                     {drafts.slice(0, 5).map((draft) => {
                       const Icon = contentTypeConfig[draft.type].icon;
+                      const isEditing = loadedDraftId === draft.id;
                       return (
                         <div
                           key={draft.id}
                           className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer group"
                         >
                           <Icon className={`w-4 h-4 ${contentTypeConfig[draft.type].color}`} />
-                          <div 
+                          <div
                             className="flex-1 min-w-0"
                             onClick={() => loadDraft(draft)}
                           >
-                            <p className="text-sm font-medium truncate">{draft.content.title}</p>
+                            <p className="text-sm font-medium truncate">
+                              {draft.content.title}
+                              {isEditing && (
+                                <Badge variant="outline" className="ml-2 text-[10px] px-1 py-0">
+                                  編輯中
+                                </Badge>
+                              )}
+                            </p>
                             <p className="text-xs text-muted-foreground">
                               {new Date(draft.savedAt).toLocaleDateString('zh-TW')}
                             </p>
                           </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="opacity-0 group-hover:opacity-100 text-green-600 hover:text-green-700"
+                            disabled={publishingDraftId === draft.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePublishDraft(draft);
+                            }}
+                          >
+                            <Send className="w-4 h-4" />
+                            {publishingDraftId === draft.id ? '發布中' : '發布'}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"

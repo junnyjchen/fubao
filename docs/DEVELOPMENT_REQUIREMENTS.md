@@ -792,6 +792,20 @@ sudo journalctl -u fubao-nextjs -n 50
 | 接入 | 共享按鈕組件 `ApplyGoodsTemplateButton`（已有內容時 confirm 覆蓋確認，套用後 alert 提示替換佔位符），接入商家 4 個商品頁（`merchant/goods/new| [id]`、`merchant/dashboard/goods/new|[id]`）與管理端 2 個商品頁（`admin/goods/new|[id]`）的描述編輯區 |
 | 文件 | `src/lib/goods-template.ts`（模板常量）、`src/components/goods/ApplyGoodsTemplateButton.tsx`（按鈕組件） |
 
+### 15.20 管理端訂單 CRUD + 一物一碼媒體 + 二級分銷 + AI 草稿發佈 + 知識庫套件 + 用戶管理 + 全球地址庫（七項功能）
+
+| 項目 | 說明 |
+|------|------|
+| 1. 訂單 CRUD | `/api/admin/orders` 補齊 POST（創建：選用戶+多商品行+收貨地址 JSON+金額自動彙總+order_no 生成）/ PUT（編輯：收貨人/地址/金額/備註/狀態流轉校驗，修復舊版 remark→note、tracking_no 誤寫 payment_no）/ DELETE（僅 pending/cancelled 可刪，連帶 order_items）；頁面新增「新建訂「新建訂單」彈窗（`OrderCreateEditDialogs`）與行內編輯/刪除 |
+| 2. 一物一碼媒體 | `goods_codes` 表懶加 `images`（JSON 數組）/`video`（URL）列；管理頁每碼「媒體」按鈕彈窗上傳圖片（複用 `/api/upload`，已擴展支持 mp4/webm 視頻 ≤50MB）；`/api/verify-code` 與訂單詳情 API 返回媒體；用戶訂單詳情頁（`/order/[id]`）展示「一物一碼·開光憑證」，點開 Dialog 查看開光圖片/視頻；`/verify` 驗碼頁同步展示 |
+| 3. 標準二級分銷新 | 共享庫 `src/lib/distribution.ts`：懶建 `distribution_config`（二級：L1/L2 比例+開關+申請開關）/`user_distribution`（parent_id 綁定+佣金四態：total/available/frozen/withdrawn）/`commission_records`（訂單佣金憑據，二級分賬，status pending→settled/voided）；訂單支付成功（payment callback status='paid'）自動按商品實付金額結算兩級傭金，關閉訂單自動作單自動作廢；註冊邀請碼寫入 `users.invited_by`+自動綁定分銷關係；提現統一走 `withdrawal_records`（管理端打款→佣金 withdrawn 態，拒絕→解凍退回）；管理頁配置區支持編輯二級比例/開關/團長開關/申請審核模式（自動/人工）；schema.sql 補全 4 張分銷表 DDL |
+| 4. AI 草稿發佈 | 草稿箱每條草稿新增「發佈」按鈕（複用 POST `/api/admin/ai-content/publish`），發佈成功後該草稿標記為已發佈（綠色徽章+已發佈時間）、從待發佈列表移除；編輯保存回寫草稿內容與 savedAt；生成歷史同步狀態流轉 |
+| 5. 知識庫套件 | `src/lib/knowledge-seed-data.ts`：34 篇正式上線級內容（平台介紹×2、玄門文化科普×6、商品與開光知識×7、交易流程×7、一物一碼×3、售後服務×4、AI 助手使用×3、品牌故事×2）+ 一鍵導入端點 POST `/api/admin/ai-knowledge/import-seed`（標題去重、返回 imported/skipped/failed）；知識庫管理頁「導入符寶網知識庫」按鈕 |
+| 6. 用戶管理 | 新 API `/api/admin/users/[id]`：GET 詳情（基本資料+訂單/消費統計）、PUT 編輯（nickname/name/phone/email/points/status 白名單校驗、status 停用自動清除 auth_token 逼下線）；管理頁「查看」按鈕彈詳情 Dialog（資料+統計+餘額）、「編輯」按鈕彈表單 Dialog |
+| 7. 全球地址庫 | 新組件 `src/components/common/RegionCascader.tsx`：數據源 `china-division`（31 省/342 市/2978 區縣 + 港澳台二級 + 60 國海外列表/手動輸入），輸出 `{province, city, district}` 純文本與 addresses 表列直接兼容；直轄市自動摺疊市級、無區縣市（東莞/中山）降級文本輸入；接入 `/user/addresses`（替換舊香港 18 區硬編碼）與 `/checkout`（遊客地址新增地區級聯，原默認寫死香港/九龍/觀塘） |
+
+> 本輪冒煙驗證：34 篇知識庫實測導入成功（imported:34）；全部頁面探活正常；負向校驗（400 缺參/403 無權限/404 訂單不存在/405 方法）全部符合預期。
+
 ---
 
 ## 十六、待處理事項

@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CheckoutSkeleton } from '@/components/common/PageSkeletons';
+import RegionCascader from '@/components/common/RegionCascader';
 
 /** 地址 */
 interface Address {
@@ -546,6 +547,13 @@ function CheckoutPageContent() {
                         value={guestAddress.email}
                         onChange={(e) => setGuestAddress({ ...guestAddress, email: e.target.value })}
                         placeholder="example@email.com"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">所在地區 *</Label>
+                      <RegionCascader
+                        value={{ province: guestAddress.province, city: guestAddress.city, district: guestAddress.district }}
+                        onChange={(v) => setGuestAddress({ ...guestAddress, ...v })}
                       />
                     </div>
                     <div className="space-y-1.5">

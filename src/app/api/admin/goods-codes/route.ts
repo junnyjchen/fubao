@@ -147,6 +147,46 @@ export async function PUT(request: NextRequest) {
 }
 
 /**
+ * PATCH - 編輯一物一碼媒體（開光圖片 / 視頻）
+ * body: { id, images?: string[], video?: string }
+ */
+export async function PATCH(request: NextRequest) {
+  try {
+    await ensureGoodsCodesTable();
+
+    const body = await request.json();
+    const id = Number(body.id);
+    if (!id) {
+      return NextResponse.json({ error: '參數錯誤' }, { status: 400 });
+    }
+
+    const record = await queryOne('SELECT id FROM goods_codes WHERE id = ?', [id]);
+    if (!record) {
+      return NextResponse.json({ error: '一物一碼不存在' }, { status: 404 });
+    }
+
+    const updateData: Record<string, unknown> = {};
+    if (Array.isArray(body.images)) {
+      const images = (body.images as unknown[]).map((u) => String(u || '').trim()).filter(Boolean);
+      updateData.images = JSON.stringify(images);
+    }
+    if (body.video !== undefined) {
+      updateData.video = String(body.video || '').trim();
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: '沒有可更新的內容' }, { status: 400 });
+    }
+
+    await dbUpdate('goods_codes', updateData, { id });
+    return NextResponse.json({ success: true, message: '媒體已更新' });
+  } catch (error) {
+    console.error('更新一物一碼媒體失敗:', error);
+    return NextResponse.json({ error: '更新失敗' }, { status: 500 });
+  }
+}
+
+/**
  * DELETE - 作廢一物一碼
  * ?id=
  */

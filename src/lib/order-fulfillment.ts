@@ -42,6 +42,8 @@ export async function ensureGoodsCodesTable(): Promise<void> {
       code VARCHAR(64) NOT NULL UNIQUE,
       order_id INT UNSIGNED NULL DEFAULT NULL,
       status VARCHAR(20) NOT NULL DEFAULT 'unused' COMMENT 'unused/bound/void',
+      images TEXT COMMENT '開光/實拍圖片 URL 數組 JSON',
+      video VARCHAR(500) NOT NULL DEFAULT '' COMMENT '開光視頻 URL',
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       bound_at DATETIME NULL,
       INDEX idx_goods_id (goods_id),
@@ -49,6 +51,13 @@ export async function ensureGoodsCodesTable(): Promise<void> {
       INDEX idx_order_id (order_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  // 歷史表補列（圖片/視頻媒體）
+  if (!(await hasColumn('goods_codes', 'images'))) {
+    await query("ALTER TABLE goods_codes ADD COLUMN images TEXT COMMENT '開光/實拍圖片 URL 數組 JSON'").catch(() => undefined);
+  }
+  if (!(await hasColumn('goods_codes', 'video'))) {
+    await query("ALTER TABLE goods_codes ADD COLUMN video VARCHAR(500) NOT NULL DEFAULT '' COMMENT '開光視頻 URL'").catch(() => undefined);
+  }
   goodsCodesTableReady = true;
 }
 
@@ -195,6 +204,11 @@ export async function closeOrder(opts: { orderId: number; reason?: string }): Pr
     updates.cancel_reason = opts.reason || '後台關閉';
   }
   await dbUpdate('orders', updates, { id: opts.orderId });
+  // 分銷傭金作廢（若有）
+  try {
+    const { cancelOrderCommission } = await import('@/lib/distribution');
+    await cancelOrderCommission(opts.orderId);
+  } catch { /* ignore */ }
   return { ok: true, message: '訂單已關閉' };
 }
 
